@@ -190,9 +190,9 @@ Record results in the plan; stop only on hard failures.
 - **Project context:** `Call_Get_Project_Details_` (per `CLAUDE.md` Step 4).
 - **API key** present (`BREEZE_API_KEY` or `.breeze.json`) — needed by onboarding and REST upserts.
 - **Sub-agent graph access:** the generation sub-agents call Breeze MCP tools by the plugin server name
-  (`mcp__plugin_breeze_breeze-mcp__*`). If that server is not connected (e.g. Breeze is configured under
+  (`mcp__plugin_breezeloc_breeze-mcp__*`). If that server is not connected (e.g. Breeze is configured under
   another name), the sub-agents silently run without graph tools: no live dedup, no code-graph lookups,
-  design uploads fail. Check whether tools named `mcp__plugin_breeze_breeze-mcp__*` are available in this session; if not, tell the user to
+  design uploads fail. Check whether tools named `mcp__plugin_breezeloc_breeze-mcp__*` are available in this session; if not, tell the user to
   connect `plugin:breeze:breeze-mcp` via `/mcp`, and in P4 pass existing outcome names to every
   sub-agent as a dedup fallback.
 - **Sub-agent types:** every routed skill delegates to a plugin agent type

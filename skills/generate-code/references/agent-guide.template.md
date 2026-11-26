@@ -13,7 +13,7 @@ graph for persona **<PERSONA_NAME> (<PERSONA_CODE>)**.
 - Persona ID: `<PERSONA_ID>`
 
 Read the real graph for EVERY assigned outcome, then build to cover every Scenario → Step → Action.
-Load the MCP tools (ToolSearch `select:mcp__plugin_breeze_breeze-mcp__Get_all_scenarios_for_a_outcome_id,mcp__plugin_breeze_breeze-mcp__Get_all_steps_actions_for_a_scenario_id`),
+Load the MCP tools (ToolSearch `select:mcp__plugin_breezeloc_breeze-mcp__Get_all_scenarios_for_a_outcome_id,mcp__plugin_breezeloc_breeze-mcp__Get_all_steps_actions_for_a_scenario_id`),
 then per outcome: `Get_all_scenarios_for_a_outcome_id(uuid, outcome_id, limit=50)` → per scenario
 `Get_all_steps_actions_for_a_scenario_id(uuid, scenario_id)`. **Every Action is a behaviour you must
 build — a missed action is a missing flow.** Field/filter/column/validation detail lives in action

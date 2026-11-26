@@ -9,7 +9,7 @@ tools:
   - Glob
   - Grep
   - Bash
-  - mcp__plugin_breeze_breeze-mcp__Code_Graph_Search
+  - mcp__plugin_breezeloc_breeze-mcp__Code_Graph_Search
   - mcp__breeze-mcp-pat__Code_Graph_Search
 
 ---

@@ -9,13 +9,13 @@ tools:
   - Glob
   - Grep
   - Bash
-  - mcp__plugin_breeze_breeze-mcp__Code_Graph_Search
-  - mcp__plugin_breeze_breeze-mcp__Get_Code_Nodes_By_Label
-  - mcp__plugin_breeze_breeze-mcp__Functional_Graph_Search
-  - mcp__plugin_breeze_breeze-mcp__Get_all_personas
-  - mcp__plugin_breeze_breeze-mcp__Get_all_outcomes_for_a_persona_id
-  - mcp__plugin_breeze_breeze-mcp__Get_all_scenarios_for_a_outcome_id
-  - mcp__plugin_breeze_breeze-mcp__Get_all_steps_actions_for_a_scenario_id
+  - mcp__plugin_breezeloc_breeze-mcp__Code_Graph_Search
+  - mcp__plugin_breezeloc_breeze-mcp__Get_Code_Nodes_By_Label
+  - mcp__plugin_breezeloc_breeze-mcp__Functional_Graph_Search
+  - mcp__plugin_breezeloc_breeze-mcp__Get_all_personas
+  - mcp__plugin_breezeloc_breeze-mcp__Get_all_outcomes_for_a_persona_id
+  - mcp__plugin_breezeloc_breeze-mcp__Get_all_scenarios_for_a_outcome_id
+  - mcp__plugin_breezeloc_breeze-mcp__Get_all_steps_actions_for_a_scenario_id
 ---
 
 # Backend Flow-Structuring Agent

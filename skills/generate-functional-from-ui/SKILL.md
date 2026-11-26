@@ -415,7 +415,7 @@ Agent(
 Both agents take the **same** per-call input block (Step 2) and honour the **same** output contract (schema, self-validate, write, upsert) — they differ only in how they read the stack (SPA components + `fetch`/`axios` vs Razor `.cshtml` views + controllers/PageModels, joining on the action-route URL). The full methodology lives in `agents/spa-flow-structuring-agent.md` / `agents/aspnet-razor-flow-structuring-agent.md` respectively — installed by the breezeai-plugins plugin. The `prompt` argument here is **only** the short variable input block from Step 2; the agent's system prompt does the rest.
 
 Tool scoping is enforced by the agent definition's `tools:` frontmatter
-(Read, Glob, Grep, Bash, `mcp__plugin_breeze_breeze-mcp__Code_Graph_Search`).
+(Read, Glob, Grep, Bash, `mcp__plugin_breezeloc_breeze-mcp__Code_Graph_Search`).
 Model is `sonnet`; `maxTurns: 30`. Anthropic prompt caching reuses the
 fixed system prompt across calls, so subsequent (EP, persona) runs pay
 only for the small variable input block.

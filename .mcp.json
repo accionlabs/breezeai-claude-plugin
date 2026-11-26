@@ -2,7 +2,7 @@
   "mcpServers": {
     "breeze-mcp": {
       "type": "http",
-      "url": "https://breezeai-mcp-python.accionbreeze.com/mcp"
+      "url": "http://localhost:5678/mcp"
     }
   }
 }
