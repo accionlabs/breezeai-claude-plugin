@@ -1,4 +1,6 @@
-# Breeze Plugin for Claude Code
+# Breezeloc Plugin for Claude Code (local-dev variant of Breeze)
+
+> **breezeloc** is the local-development build of the Breeze plugin. It points at a local stack: MCP `http://localhost:5678/mcp`, web UI `http://localhost`, backend `http://localhost:3004`. Skills are invoked as `/breezeloc:*`.
 
 A Claude Code plugin that integrates with the Breeze AI platform for functional graph management, code analysis, design analysis, and requirement tracing.
 
@@ -9,7 +11,7 @@ A Claude Code plugin that integrates with the Breeze AI platform for functional 
 In Claude Code, run:
 
 ```
-/plugin marketplace add accionlabs/breezeai-claude-plugin
+/plugin marketplace add accionlabs/breezeai-claude-plugin@breeze_loc
 ```
 
 This registers the marketplace but does **not** install the plugin yet.
@@ -17,22 +19,22 @@ This registers the marketplace but does **not** install the plugin yet.
 ### 2. Install the plugin
 
 ```
-/plugin install breeze
+/plugin install breezeloc@breezeloc-plugins
 ```
 
-Pick `breeze` from the list when prompted. Claude Code downloads the plugin into your local plugin directory.
+Pick `breezeloc` from the list when prompted. Claude Code downloads the plugin into your local plugin directory.
 
 ### 3. Activate the plugin
 
 ```
-/plugin enable breeze
+/plugin enable breezeloc
 ```
 
 (If installation auto-enables it, this step is a no-op.)
 
 ### 4. Restart Claude Code
 
-Plugin skills, hooks, and MCP servers are loaded at startup. **Quit Claude Code and start it again** so the new skills appear under `/breeze:*` and the Breeze MCP server is registered.
+Plugin skills, hooks, and MCP servers are loaded at startup. **Quit Claude Code and start it again** so the new skills appear under `/breezeloc:*` and the Breeze MCP server is registered.
 
 You can confirm everything loaded by running:
 
@@ -40,12 +42,12 @@ You can confirm everything loaded by running:
 /plugin list
 ```
 
-`breeze` should show as installed and enabled.
+`breezeloc` should show as installed and enabled.
 
 ### 5. Initialize the workspace
 
 ```
-/breeze:project setup
+/breezeloc:project setup
 ```
 
 This walks you through:
@@ -56,20 +58,20 @@ This walks you through:
   generate-functional-from-*, etc.)
 
 The Keycloak token lasts roughly **7 days** from the last sign-in; after that any
-`/breeze:*` skill will prompt you to re-run `/breeze:project auth`.
+`/breezeloc:*` skill will prompt you to re-run `/breezeloc:project auth`.
 
 No API key is required at this stage — MCP-based skills authenticate
-via Keycloak OAuth automatically. `/breeze:onboard-repository` only
+via Keycloak OAuth automatically. `/breezeloc:onboard-repository` only
 needs an API key if you pick its **automatic upload** mode; the
 **manual upload** mode generates ndjson locally and you upload via
 the Breeze UI at `<uiBaseUrl>/code-ontology/<projectUuid>`. The
-retired `/breeze:deprecated-cluster-pipeline` still needs a key if
+retired `/breezeloc:deprecated-cluster-pipeline` still needs a key if
 you're resuming a historical run. In all cases the relevant skill
 prompts on-demand and points you at `<uiBaseUrl>/mcp/generate/key`
 if you don't have a key yet.
 
 `<uiBaseUrl>` resolves from `breeze.config.json` at the plugin root
-(default `https://ai.accionbreeze.com`). Override per-project by
+(default `http://localhost`). Override per-project by
 setting `uiBaseUrl` in `.breeze.json`.
 
 Your project UUID (and, once collected, your API key) is saved to
@@ -80,8 +82,8 @@ Your project UUID (and, once collected, your API key) is saved to
 When a new version is released:
 
 ```
-/plugin marketplace update accionlabs/breezeai-claude-plugin
-/plugin update breeze
+/plugin marketplace update accionlabs/breezeai-claude-plugin@breeze_loc
+/plugin update breezeloc
 ```
 
 Then **restart Claude Code** again so the updated skills/hooks/MCP definitions are picked up.
@@ -92,20 +94,20 @@ Then **restart Claude Code** again so the updated skills/hooks/MCP definitions a
 
 | Skill | Command | Description |
 |-------|---------|-------------|
-| **Project** | `/breeze:project [show \| list \| use <name> \| create <name> \| auth \| status \| setup]` | Canonical home for all project management. Sub-modes: `show` (active project), `list` (all accessible), `use <name\|uuid>` (switch and persist), `create <name> [--desc "..."]` (create and link), `auth` (re-authenticate MCP), `status` (full metadata report), `setup` (full bootstrap = auth + link/create + ontology check). No API key collected here (MCP uses Keycloak OAuth); does **not** upload repos or documents. |
-| **Onboard Project** | `/breeze:onboard-project [start \| status \| next \| rerun <step>] [--autonomous]` | End-to-end onboarding orchestrator for one repo, a monorepo or hundreds of services. Onboards the code graph, classifies units (SPA, service, Web Forms, MVC, metadata, shared library, schema, infra, unsupported), routes each to the right skill, and runs personas → functional → join + validate → design, with architecture in parallel. Interactive approval gates (repos, ignore patterns, git integration + tokens, units, personas, functional and design validation) or `--autonomous` (decides and logs every gate). Resumable plan in `.breeze/plan.json` + event log (`scripts/plan.py`); UI ↔ System join report (`scripts/join.py`). |
-| **Onboard Repository** | `/breeze:onboard-repository [repo path \| repo URL \| org/group \| list] [--local]` | Gets code into the Breeze code graph. **Git link** (default): connects GitHub / GitLab / Bitbucket / Azure DevOps repos, parsed server-side with ignore patterns stored per repo. **Local**: runs `breezeai-cog` via `uvx` (template capture for UI repos) and uploads. Discovers whole orgs/groups, triages, proposes ignore patterns (vendored libraries, generated code, …), polls ingest status, retries errored/stalled syncs and audits the result. Resumable state in `.breeze/onboarding/`. Replaces `update-repo-ignore`. |
+| **Project** | `/breezeloc:project [show \| list \| use <name> \| create <name> \| auth \| status \| setup]` | Canonical home for all project management. Sub-modes: `show` (active project), `list` (all accessible), `use <name\|uuid>` (switch and persist), `create <name> [--desc "..."]` (create and link), `auth` (re-authenticate MCP), `status` (full metadata report), `setup` (full bootstrap = auth + link/create + ontology check). No API key collected here (MCP uses Keycloak OAuth); does **not** upload repos or documents. |
+| **Onboard Project** | `/breezeloc:onboard-project [start \| status \| next \| rerun <step>] [--autonomous]` | End-to-end onboarding orchestrator for one repo, a monorepo or hundreds of services. Onboards the code graph, classifies units (SPA, service, Web Forms, MVC, metadata, shared library, schema, infra, unsupported), routes each to the right skill, and runs personas → functional → join + validate → design, with architecture in parallel. Interactive approval gates (repos, ignore patterns, git integration + tokens, units, personas, functional and design validation) or `--autonomous` (decides and logs every gate). Resumable plan in `.breeze/plan.json` + event log (`scripts/plan.py`); UI ↔ System join report (`scripts/join.py`). |
+| **Onboard Repository** | `/breezeloc:onboard-repository [repo path \| repo URL \| org/group \| list] [--local]` | Gets code into the Breeze code graph. **Git link** (default): connects GitHub / GitLab / Bitbucket / Azure DevOps repos, parsed server-side with ignore patterns stored per repo. **Local**: runs `breezeai-cog` via `uvx` (template capture for UI repos) and uploads. Discovers whole orgs/groups, triages, proposes ignore patterns (vendored libraries, generated code, …), polls ingest status, retries errored/stalled syncs and audits the result. Resumable state in `.breeze/onboarding/`. Replaces `update-repo-ignore`. |
 
 ### Search & analysis
 
 | Skill | Command | Description |
 |-------|---------|-------------|
-| **Search** | `/breeze:search <query>` | Smart-search across functional, design, code, and architecture graphs — routes to one graph, a subset, or all based on query intent. Default entry point for any question about the project. |
-| **Impact Analysis** | `/breeze:impact-analysis [--detailed] <prompt>` | Structured cross-layer impact analysis (functional → design → code → architecture). Summary by default; `--detailed` emits a full document with Mermaid request-path / async-tail diagrams, per-ontology marker tables, a structured risk taxonomy, a QA test plan, schema-side (DDL) impact with a 🔴/🟡/🟢 verdict, and deploy-coordination notes. Accepts `--project <name\|uuid>`. |
-| **Analyze Functional** | `/breeze:analyze-functional` | Analyze a requirement against the existing functional graph — coverage gaps, conflicts, dependencies, impact |
-| **Analyze Architecture** | `/breeze:analyze-architecture` | Analyze a requirement against the architecture graph — impacted layers and components across 8 architecture layers |
-| **Generate Architecture** | `/breeze:generate-architecture [spec-doc] [--iac <tf-path>]` | Generate the **full** 8-layer architecture ontology from an architecture spec document (PDF/markdown/image/diagram). Maps every component to exactly one layer, dedups against the existing graph, and commits via `Create/Update_Architecture_Node`. Grounding modes: **doc-only** or **code-grounded** (verifies claims and attaches `code_ontology_id` when repos are onboarded). Optional **`--iac <terraform-path>`** parses HCL directly to derive the deployed topology (services, gateways, queues, data stores, infra) — the code graph can't index Terraform, so this is a filesystem read. |
-| **Analyze Design** | `/breeze:analyze-design <Figma URL>` | Analyze UI/UX designs from Figma frames — functional summary, components, mapping to the functional graph, gap flags |
+| **Search** | `/breezeloc:search <query>` | Smart-search across functional, design, code, and architecture graphs — routes to one graph, a subset, or all based on query intent. Default entry point for any question about the project. |
+| **Impact Analysis** | `/breezeloc:impact-analysis [--detailed] <prompt>` | Structured cross-layer impact analysis (functional → design → code → architecture). Summary by default; `--detailed` emits a full document with Mermaid request-path / async-tail diagrams, per-ontology marker tables, a structured risk taxonomy, a QA test plan, schema-side (DDL) impact with a 🔴/🟡/🟢 verdict, and deploy-coordination notes. Accepts `--project <name\|uuid>`. |
+| **Analyze Functional** | `/breezeloc:analyze-functional` | Analyze a requirement against the existing functional graph — coverage gaps, conflicts, dependencies, impact |
+| **Analyze Architecture** | `/breezeloc:analyze-architecture` | Analyze a requirement against the architecture graph — impacted layers and components across 8 architecture layers |
+| **Generate Architecture** | `/breezeloc:generate-architecture [spec-doc] [--iac <tf-path>]` | Generate the **full** 8-layer architecture ontology from an architecture spec document (PDF/markdown/image/diagram). Maps every component to exactly one layer, dedups against the existing graph, and commits via `Create/Update_Architecture_Node`. Grounding modes: **doc-only** or **code-grounded** (verifies claims and attaches `code_ontology_id` when repos are onboarded). Optional **`--iac <terraform-path>`** parses HCL directly to derive the deployed topology (services, gateways, queues, data stores, infra) — the code graph can't index Terraform, so this is a filesystem read. |
+| **Analyze Design** | `/breezeloc:analyze-design <Figma URL>` | Analyze UI/UX designs from Figma frames — functional summary, components, mapping to the functional graph, gap flags |
 
 ### Generate functional graph from a repo
 
@@ -113,9 +115,9 @@ The recommended approach is the **split pipeline** — one pass for the UI and o
 
 | Skill | Command | Description |
 |-------|---------|-------------|
-| **Generate Functional from UI** | `/breeze:generate-functional-from-ui [repo-path]` | **Recommended for frontend repos.** Reads the UI codebase from the filesystem (Glob/Read/Grep), discovers routes + non-routed panels, and generates the **User-persona** side of the functional graph with full JSX coverage validation and API endpoints captured in `action.apis[]`. **Stack-aware:** SPA (React/Vue/Angular/Next) **and ASP.NET Web Forms (`.aspx`)** — for Web Forms it reads markup + code-behind + the SOAP service-proxy and captures the operation as the API (`type: SOAP`). Persona discovery and panel discovery are both hard gates with user confirmation. |
-| **Generate Functional from Backend** | `/breeze:generate-functional-from-backend [repo-path]` | **Recommended for backend repos.** Detects the framework (LoopBack/NestJS/Express/Fastify/Spring/FastAPI/etc.) and discovers ALL entry-point types: REST routes, SQS/Kafka/RabbitMQ consumers and producers, cron workers, WebSocket handlers, webhook receivers, and internal service-to-service routes. Writes **System** / **External System** persona scenarios with side effects captured in `apis[]` (REST/GraphQL/gRPC/WebSocket/Event), plus a per-repo handoff log used for cross-repo producer/consumer correlation. Run once per backend repo. |
-| **Deprecated Cluster Pipeline** *(do not use)* | `/breeze:deprecated-cluster-pipeline` | **Retired v1 cluster pipeline.** Kept only so historical in-progress runs can be resumed. The DBSCAN clustering step duplicates scenarios under realistic repo layouts, which is why this skill was retired. For all new work, use `/breeze:generate-functional-from-ui` and `/breeze:generate-functional-from-backend` above. |
+| **Generate Functional from UI** | `/breezeloc:generate-functional-from-ui [repo-path]` | **Recommended for frontend repos.** Reads the UI codebase from the filesystem (Glob/Read/Grep), discovers routes + non-routed panels, and generates the **User-persona** side of the functional graph with full JSX coverage validation and API endpoints captured in `action.apis[]`. **Stack-aware:** SPA (React/Vue/Angular/Next) **and ASP.NET Web Forms (`.aspx`)** — for Web Forms it reads markup + code-behind + the SOAP service-proxy and captures the operation as the API (`type: SOAP`). Persona discovery and panel discovery are both hard gates with user confirmation. |
+| **Generate Functional from Backend** | `/breezeloc:generate-functional-from-backend [repo-path]` | **Recommended for backend repos.** Detects the framework (LoopBack/NestJS/Express/Fastify/Spring/FastAPI/etc.) and discovers ALL entry-point types: REST routes, SQS/Kafka/RabbitMQ consumers and producers, cron workers, WebSocket handlers, webhook receivers, and internal service-to-service routes. Writes **System** / **External System** persona scenarios with side effects captured in `apis[]` (REST/GraphQL/gRPC/WebSocket/Event), plus a per-repo handoff log used for cross-repo producer/consumer correlation. Run once per backend repo. |
+| **Deprecated Cluster Pipeline** *(do not use)* | `/breezeloc:deprecated-cluster-pipeline` | **Retired v1 cluster pipeline.** Kept only so historical in-progress runs can be resumed. The DBSCAN clustering step duplicates scenarios under realistic repo layouts, which is why this skill was retired. For all new work, use `/breezeloc:generate-functional-from-ui` and `/breezeloc:generate-functional-from-backend` above. |
 
 Both new skills resolve their target repo in this order: explicit path arg → `targetRepos.frontend` / `targetRepos.backend.<name>` in `.breeze.json` → current working directory autodetect → prompt the user. Resolved paths are persisted to `.breeze.json` so re-runs do not re-prompt. Checkpoint files (`entrypoints.json`, `entrypoints_<repo>.json`, `backend_log_<repo>.json`) live next to `.breeze.json`, not inside the target repo.
 
@@ -123,34 +125,34 @@ Both new skills resolve their target repo in this order: explicit path arg → `
 
 | Skill | Command | Description |
 |-------|---------|-------------|
-| **Visual to Text** | `/breeze:visual-to-text` | Generate user stories from UI design visuals (Figma frames, PDF screens, images) — outputs structured stories in persona/outcome/scenario/step/action form |
-| **Generate User Story from UI Design** | `/breeze:generate-userstory-from-uidesign` | Translate a UI design into user stories that describe functional intent |
+| **Visual to Text** | `/breezeloc:visual-to-text` | Generate user stories from UI design visuals (Figma frames, PDF screens, images) — outputs structured stories in persona/outcome/scenario/step/action form |
+| **Generate User Story from UI Design** | `/breezeloc:generate-userstory-from-uidesign` | Translate a UI design into user stories that describe functional intent |
 
 ### Update, validate, generate
 
 | Skill | Command | Description |
 |-------|---------|-------------|
-| **Update Functional Graph** | `/breeze:update-functional-graph` | Create or update functional-graph nodes from code, documents, or Figma designs |
-| **Validate Functional Graph** | `/breeze:validate-functional-graph` | Validate the functional graph against source documents — coverage, duplicates, persona quality, citation traceability |
-| **Generate Code** | `/breeze:generate-code [feature \| ui \| backend \| fullstack] [persona]` | Generate code and tests from the functional + code graphs. **Selective** (single scenario/feature) or **full-app**: pick the persona — a **System** persona generates a **backend**, any non-System (human) persona generates the **user-facing UI**, and a mixed selection generates **fullstack**. Confirms the tech stack first, then for full builds runs orchestration mode — scaffold a shared foundation once and fan out one module-builder sub-agent per feature domain (`breeze:app-ui-module-agent` / `breeze:app-backend-module-agent`) with action-level coverage, then integrate + build + smoke-test + QA. |
-| **Generate Spec** | `/breeze:generate-spec` | Generate functional specification documents from the functional graph |
+| **Update Functional Graph** | `/breezeloc:update-functional-graph` | Create or update functional-graph nodes from code, documents, or Figma designs |
+| **Validate Functional Graph** | `/breezeloc:validate-functional-graph` | Validate the functional graph against source documents — coverage, duplicates, persona quality, citation traceability |
+| **Generate Code** | `/breezeloc:generate-code [feature \| ui \| backend \| fullstack] [persona]` | Generate code and tests from the functional + code graphs. **Selective** (single scenario/feature) or **full-app**: pick the persona — a **System** persona generates a **backend**, any non-System (human) persona generates the **user-facing UI**, and a mixed selection generates **fullstack**. Confirms the tech stack first, then for full builds runs orchestration mode — scaffold a shared foundation once and fan out one module-builder sub-agent per feature domain (`breezeloc:app-ui-module-agent` / `breezeloc:app-backend-module-agent`) with action-level coverage, then integrate + build + smoke-test + QA. |
+| **Generate Spec** | `/breezeloc:generate-spec` | Generate functional specification documents from the functional graph |
 
 ### Recommended pipelines
 
 ```
 First-time onboarding of a brownfield project (any size — one repo to hundreds):
-  /breeze:project setup                    # MCP auth + project link
-  /breeze:onboard-project [--autonomous]   # plans and runs everything below, resumable (.breeze/plan.json)
+  /breezeloc:project setup                    # MCP auth + project link
+  /breezeloc:onboard-project [--autonomous]   # plans and runs everything below, resumable (.breeze/plan.json)
     P0 preflight                           # API key, sub-agent graph tools + agent types, missing inputs
-    P1 /breeze:onboard-repository          # all repos: git link or local · gates G1 repos, G2 ignore patterns, G3 git + token
+    P1 /breezeloc:onboard-repository          # all repos: git link or local · gates G1 repos, G2 ignore patterns, G3 git + token
     P2 units + routing                     # SPA / service / job / webforms / MVC / metadata / library / schema / infra · run groups · G4
-    P3 /breeze:detect-personas             # once across all UIs, merged · G5
+    P3 /breezeloc:detect-personas             # once across all UIs, merged · G5
     P4 generate-functional-from-{ui,backend,aspnet-webforms,metadata}   # per run group, with live outcome names
-    P5 scripts/join.py + /breeze:validate-functional-graph              # G6
-    P6 /breeze:generate-architecture       # in parallel, any time after P2
+    P5 scripts/join.py + /breezeloc:validate-functional-graph              # G6
+    P6 /breezeloc:generate-architecture       # in parallel, any time after P2
     P7 generate-page-registry → generate-component-registry → generate-design-from-ui → validate-design-graph · G7
     P8 .breeze/report.md                   # every phase, counts, join findings, all auto-decisions
-  /breeze:generate-spec
+  /breezeloc:generate-spec
 
 Running the steps by hand works too — follow the same order.
 
@@ -159,22 +161,22 @@ it in `plan.json` → `gates` for review. Git tokens are never pasted into chat:
 `gh` / `glab` login, `! gh auth login`, or a `chmod 600` token file (`--token-file`).
 
 Greenfield project (no code yet):
-  /breeze:project setup
-  /breeze:visual-to-text           # Figma / PDF / images → user stories
-  /breeze:analyze-functional       # also ingests requirement documents
+  /breezeloc:project setup
+  /breezeloc:visual-to-text           # Figma / PDF / images → user stories
+  /breezeloc:analyze-functional       # also ingests requirement documents
 
 Adding a new requirement to an existing project:
-  /breeze:impact-analysis          # cross-layer blast radius first
-  /breeze:analyze-functional
-  /breeze:analyze-architecture
-  /breeze:update-functional-graph
-  /breeze:generate-code
+  /breezeloc:impact-analysis          # cross-layer blast radius first
+  /breezeloc:analyze-functional
+  /breezeloc:analyze-architecture
+  /breezeloc:update-functional-graph
+  /breezeloc:generate-code
 
 Switching / comparing projects:
-  /breeze:project list                                # see what's available
-  /breeze:project use "Lead Manager V2"               # persist the switch
-  /breeze:search --project v1 how does X work         # one-shot, no .breeze.json change
-  /breeze:search --project v2 how does X work
+  /breezeloc:project list                                # see what's available
+  /breezeloc:project use "Lead Manager V2"               # persist the switch
+  /breezeloc:search --project v1 how does X work         # one-shot, no .breeze.json change
+  /breezeloc:search --project v2 how does X work
 ```
 
 ## Project resolution
@@ -194,7 +196,7 @@ duplicating the logic.
 
 For (1)–(3), an unambiguous match is used **for that invocation only** —
 `.breeze.json` is not touched. `.breeze.json` is mutated **only** by
-`/breeze:project setup`, `/breeze:project use`, and `/breeze:project create`.
+`/breezeloc:project setup`, `/breezeloc:project use`, and `/breezeloc:project create`.
 This lets different terminals / Claude sessions target different projects in
 parallel without re-linking.
 
@@ -225,11 +227,11 @@ claude --plugin-dir ../breeze-claude-plugin
 
 ## Notes
 
-- `.breeze.json` may contain a Breeze API key once you've used a skill that needs one (currently `/breeze:onboard-repository` — git-link mode and local automatic upload — and the retired `/breeze:deprecated-cluster-pipeline` if you're resuming a historical run). Add `.breeze.json` to `.gitignore`.
+- `.breeze.json` may contain a Breeze API key once you've used a skill that needs one (currently `/breezeloc:onboard-repository` — git-link mode and local automatic upload — and the retired `/breezeloc:deprecated-cluster-pipeline` if you're resuming a historical run). Add `.breeze.json` to `.gitignore`.
 - The Breeze MCP server uses Keycloak OAuth; Claude Code handles sign-in automatically on the first MCP tool call and does **not** read `apiKey` from `.breeze.json`. MCP-only workflows never need an API key.
-- API keys are collected **on-demand** by the skills that actually use them, with a prompt pointing at `<uiBaseUrl>/mcp/generate/key` (default `https://ai.accionbreeze.com/mcp/generate/key`; see `breeze.config.json`). No upfront paste during setup.
-- The Keycloak token expires after roughly **7 days**. Expect to re-authenticate periodically via `/breeze:project auth`; skills will tell you when an MCP call hits a 401.
+- API keys are collected **on-demand** by the skills that actually use them, with a prompt pointing at `<uiBaseUrl>/mcp/generate/key` (default `http://localhost/mcp/generate/key`; see `breeze.config.json`). No upfront paste during setup.
+- The Keycloak token expires after roughly **7 days**. Expect to re-authenticate periodically via `/breezeloc:project auth`; skills will tell you when an MCP call hits a 401.
 - All Breeze service URLs live in `breeze.config.json` at the plugin root (`uiBaseUrl`, `apiBase`). To repoint every skill at a different Breeze deployment, edit that single file — or override `uiBaseUrl` / `apiBase` per-project in `.breeze.json`.
 - The plugin ships a **`CLAUDE.md`** at the root. Claude Code auto-loads it and it centralizes the project-resolution flow, the exempt-skills list, the auth-on-401 rule, and the `.breeze.json` mutation policy. Individual `skills/*/SKILL.md` files defer to it rather than duplicating the rule.
 - The **Design** skills require a Figma MCP server to be configured separately.
-- All skills except `/breeze:project` (in `setup` / `auth` / `list` / `create` modes) and `/breeze:visual-to-text` (reads a design + writes local stories, no MCP calls) require a resolvable project (see **Project resolution** above).
+- All skills except `/breezeloc:project` (in `setup` / `auth` / `list` / `create` modes) and `/breezeloc:visual-to-text` (reads a design + writes local stories, no MCP calls) require a resolvable project (see **Project resolution** above).
