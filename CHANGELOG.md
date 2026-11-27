@@ -10,6 +10,52 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 
 ## [Unreleased]
 
+## [3.14.0] — 2026-11-24
+
+### Added
+- **`update-functional-from-metadata-diff`** — incremental functional-graph updates for a Vert.x
+  metadata tree, driven by a **text file of per-repo baseline commit ids** (the point the graph was
+  last generated to). The skill resolves each repo's current commit (`HEAD`, or the remote with
+  `--fetch`), diffs the range, resolves every changed metadata record / Java handler / JS file to the
+  applications it affects, classifies each affected app, updates it, and writes the new commit ids
+  back to the baseline file.
+  - **The reverse index is the baseline run's `applications.json`** — its per-app `screens[]`,
+    `filters[]`, `writeHandlers[]` and `ajaxEndpoints[]` map a changed record back to every app that
+    referenced it. `MFID` is the one record discovery never indexes, so it resolves by grepping the
+    repo's `MSCR` records, then falls back to repo scope. When `applications.json` is missing the
+    skill builds an index-only copy at `applications.index.json` — never at `applications.json`,
+    which is the generator's resume checkpoint.
+  - **Two update modes, chosen per app** (`references/impact-rules.md` §B). `PATCH` — a label, a
+    message, a filter threshold, a Java branch — goes to the new `metadata-diff-patch-agent`, which
+    walks the graph deterministically and edits at most 3 nodes in place via the functional-node
+    update/create tools. `REBUILD` — the `MAPLQ` step list, `MAPLR`/`MAPLS` routing, fields added or
+    removed, new endpoints, a brand-new app — re-runs the existing `metadata-flow-structuring-agent`,
+    which merges by name and so refreshes the app in place. **Tie-breaker: when in doubt, REBUILD**,
+    because a patch cannot prove the 100%-field-coverage gate on a partial subtree.
+  - **`ESCALATE_REBUILD`** — the patch agent is the first thing to see both the diff hunks and the
+    live nodes, so it re-checks the classification and hands the app back for a full rebuild if the
+    change turns out to be structural, needs a new Step, resolves no Outcome, or would take more than
+    3 writes. This is what makes the hybrid safe.
+  - **Shared fan-out gate** — a change under `src/main/java/**/submodules/**` is collapsed to one
+    logical change by content hash, resolved to every app in every repo carrying the file, and then
+    **stops and asks** with the count and cost estimate above `--max-apps` (default 25).
+    `--all-on-shared` pre-answers it for unattended runs.
+  - **Write-back contract** — a repo's line advances to its new sha only if every app affected in that
+    repo succeeded; a repo with any failure is held at the old baseline so the next invocation retries
+    exactly that work. Comments and ordering in the file are preserved; a `.bak` is written once.
+  - Never deletes a functional node: a removed record, field or whole app is reported for review.
+    Never re-infers a persona that the baseline run already confirmed; a new app gets a one-app
+    persona confirmation gate. Never diffs from the root commit when a baseline sha is unreachable —
+    it reports `BASELINE_UNREACHABLE` and asks.
+  - Checkpoints per batch to `.breeze-metadata-output/diff-runs/<runId>/run.json` with the commit
+    range pinned, so a resumed run diffs the same range even after someone pushes.
+- **`metadata-diff-patch-agent`** — the in-place patch agent described above. Reads only the diff
+  hunks, never the whole app; two escalation checkpoints; writes a per-app patch report and returns
+  one summary line.
+
+### Changed
+- `generate-functional-from-metadata`: "See also" points at the new diff skill for incremental runs.
+
 ## [3.13.1] — 2026-11-16
 
 ### Fixed

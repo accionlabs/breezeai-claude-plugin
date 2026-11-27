@@ -306,5 +306,8 @@ count in `applications.json` under `journeyMap`.
 - Standard REST/GraphQL/queue backends → `/breeze:generate-functional-from-backend`
 
 ## See also
+- `/breeze:update-functional-from-metadata-diff` — incremental updates after this run: give it a
+  text file of per-repo baseline commit ids and it diffs, resolves changed records to apps, and
+  patches or rebuilds only those.
 - `/breeze:validate-functional-graph` — post-generation quality checks
 - `/breeze:generate-spec` — export the graph as a spec doc

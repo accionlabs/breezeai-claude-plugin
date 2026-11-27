@@ -101,7 +101,11 @@ for non-MCP consumers:
 - the REST `/functional-graph/v2/upsert` path used by
   `/breeze:generate-functional-from-ui` (its flow-structuring sub-agent POSTs
   with an `api-key:` header),
-- the retired `/breeze:deprecated-cluster-pipeline` (resume of historical runs).
+- the retired `/breeze:deprecated-cluster-pipeline` (resume of historical runs),
+- the metadata pair — `/breeze:generate-functional-from-metadata` and
+  `/breeze:update-functional-from-metadata-diff` (its REBUILD path) — whose per-app sub-agent POSTs
+  `/functional-graph/v2/upsert` directly with an `api-key:` header. The diff skill's PATCH path
+  writes via MCP tools and needs no key.
 
 (Other functional-graph writers — `generate-functional-from-backend` and
 `update-functional-graph` — write via MCP tools and need no key.)
