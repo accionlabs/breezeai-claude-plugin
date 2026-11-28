@@ -321,7 +321,7 @@ customer, don't "fix" the graph. Then:
   Kafka / SQS producers and consumers) should connect two in-scope units, or become an
   **External System** call marked "outside scope" when the other side is not onboarded.
 
-Show the report; fix gaps with `/breeze:update-functional-graph` if the user wants.
+Show the report; fix gaps with `/breeze:analyze-functional --write` if the user wants.
 
 **Validate.** Run `/breeze:validate-functional-graph` (read-only; skip its fix-offer step in autonomous
 mode). Gate **G6** on its score. Scenarios it flags as not real features (e.g. built from unused
@@ -356,7 +356,7 @@ Skip P7 with a note when there is no UI.
 Write `.breeze/report.md`: per phase done/failed/skipped; counts per graph; units out of scope and
 unsupported stacks; join results (including `NO HANDLER` code findings); functional and design
 validation; known approximations (derived schema, missing templates); and — in autonomous mode — every
-gate decision from `plan.gates`. Offer `/breeze:generate-spec`, `/breeze:impact-analysis`, or publishing
+gate decision from `plan.gates`. Offer `/breeze:generate-docs`, `/breeze:impact-analysis`, or publishing
 the report.
 
 ---

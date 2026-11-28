@@ -16,19 +16,20 @@ When the user asks about Breeze capabilities or wants to perform a Breeze task, 
 | Deep audit of one repo's code graph | `/breeze:code-ontology-audit-check` |
 | Search features, code, "how does X work" | `/breeze:search` |
 | Impact analysis, blast radius, "what breaks if X" | `/breeze:impact-analysis` |
-| Analyze a requirement, check coverage | `/breeze:analyze-functional` |
-| Check architecture impact | `/breeze:analyze-architecture` |
+| Refine a ticket, draft a story, check a requirement is ready | `/breeze:generate-spec` |
+| Analyze a requirement against the functional graph only (report; `--write` saves it) | `/breeze:analyze-functional` |
+| Check architecture impact (report; `--write` commits nodes) | `/breeze:analyze-architecture` |
 | Generate architecture graph from a spec doc | `/breeze:generate-architecture` |
-| Analyze a Figma design | `/breeze:analyze-design` |
+| Analyze a requirement or Figma design against the design graph (report; `--write` creates nodes) | `/breeze:analyze-design` |
 | Generate functional graph from frontend | `/breeze:generate-functional-from-ui` |
 | Generate functional graph from backend | `/breeze:generate-functional-from-backend` |
 | Detect personas from UI code | `/breeze:detect-personas` |
-| Add/update nodes in functional graph | `/breeze:update-functional-graph` |
+| Add a requirement to the functional graph (greenfield) | `/breeze:analyze-functional --write` |
 | Incremental functional + design update from git diff | `/breeze:update-functional-from-diff` |
 | Incremental design graph update from git diff | `/breeze:update-design-from-diff` |
 | Validate graph quality | `/breeze:validate-functional-graph` |
 | Generate code from graph | `/breeze:generate-code` |
-| Export functional spec document | `/breeze:generate-spec` |
+| Document the system (functional requirements document) | `/breeze:generate-docs` |
 | Convert designs to user stories | `/breeze:visual-to-text` |
 | Generate design graph from functional | `/breeze:generate-design` |
 
@@ -40,7 +41,7 @@ When the user asks about Breeze capabilities or wants to perform a Breeze task, 
    onboard-repository (all repos) → units + routing → personas → functional per unit →
    join + validate-functional-graph → design (UI units) → validate-design-graph;
    generate-architecture in parallel
-3. `/breeze:generate-spec`
+3. `/breeze:generate-docs`
 
 **Incremental update (after commits):**
 1. `/breeze:update-functional-from-diff <prev-sha> <current-sha>`
@@ -49,14 +50,13 @@ When the user asks about Breeze capabilities or wants to perform a Breeze task, 
 **Greenfield (from designs/docs):**
 1. `/breeze:project setup`
 2. `/breeze:visual-to-text` (Figma/PDF/images)
-3. `/breeze:analyze-functional` (requirement documents)
+3. `/breeze:analyze-functional --write` (requirement documents → functional graph)
 
-**New feature:**
-1. `/breeze:impact-analysis` (cross-layer blast radius)
-2. `/breeze:analyze-functional`
-3. `/breeze:analyze-architecture`
-4. `/breeze:update-functional-graph`
-5. `/breeze:generate-code`
+**New feature (existing system):**
+1. `/breeze:generate-spec` — refine the ticket against every layer (runs the analyze-* skills in report mode)
+2. Scope Analysis agent saves the ticket's scope when the ticket is updated (where configured)
+3. `/breeze:generate-code <TICKET-KEY>` — build inside that scope
+4. Merge Validation checks the PR; KG Sync updates the graph after the merge
 
 ## Project targeting
 

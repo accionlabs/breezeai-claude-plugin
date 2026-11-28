@@ -17,7 +17,11 @@ description: >
   "build the whole app", "recreate the frontend for persona X end to end",
   "generate the backend for the System persona", "fan out agents to build
   each module". Supports both selective (single scenario) and full
-  persona-scoped generation.
+  persona-scoped generation. Ticket mode: given a Jira key ("implement
+  PAY-482", "/breeze:generate-code PAY-482", a Jira ticket URL), it reads
+  the ticket's saved Scope Analysis (functional, design, architecture and
+  code nodes) and changes only the files in that scope, in the existing
+  codebase and stack.
 ---
 
 ## Project
@@ -30,6 +34,12 @@ This skill is project-bound — it needs a `projectUuid`. Resolve it per `CLAUDE
 
 Parse `$ARGUMENTS` for three things: **which persona(s)** to build for, **what to build**, and the
 **tech stack**.
+
+### Ticket mode comes first
+If `$ARGUMENTS` contains a ticket key (`[A-Z][A-Z0-9]+-[0-9]+`, e.g. `PAY-482`) or a Jira ticket URL
+(`…/browse/PAY-482`), run **Workflow T** and skip the rest of this section: the ticket's scope decides
+the personas and the work, and the stack is always the existing repository's. A key in passing
+("like we did in PAY-12, build the login page") is not a request for ticket mode — when unsure, ask once.
 
 ### Selective vs full build
 - **Selective** (single scenario or feature) — "generate code for login", "implement VAL-001",
@@ -104,6 +114,119 @@ The loop (use the B/C step detail below to fill each phase):
 
 Use orchestration mode for "build the whole app / recreate the frontend for persona X end to end"; use
 inline Workflows A/B/C for smaller or single-feature work.
+
+---
+
+## Workflow T: Ticket Generation
+
+For a change described by a ticket that Breeze's **Scope Analysis** agent has already analysed. The agent
+saves the ticket's scope — the functional, design, architecture and code nodes the change should touch —
+on a Breeze *ticket-item*. The **Merge Validation** agent later checks the pull request against that same
+scope, and **KG Sync** updates the graph after the merge. Generating from the scope keeps all three
+aligned: code written inside it passes the merge check by construction.
+
+Ticket mode **extends the existing codebase**. It never re-engineers, never picks a new stack, and never
+routes by persona kind — those rules belong to the other workflows.
+
+### T1. LOAD — Fetch the ticket's scope
+
+The scope is read over REST, not MCP (there is no MCP tool for it yet), so this step needs the Breeze API
+key: env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`. If neither exists, ask the user to generate one
+at `<uiBaseUrl>/mcp/generate/key` and save it to `.breeze.json` (reply only "API key saved"). Never print
+the key.
+
+```bash
+curl -sg -H "api-key: $BREEZE_API_KEY" \
+  "<apiBase>/ticket-items?filters[externalRefId][\$eq]=<KEY>&filters[projectUuid][\$eq]=<projectUuid>&limit=1&selectFields=_id,externalRefId,jiraStatus,updatedAt,ontologyData"
+```
+
+Use the `filters[field][$eq]` form exactly (and `-g` so curl does not treat the brackets as a pattern): a bare `externalRefId=<KEY>` query parameter is ignored and
+returns every ticket in the workspace. Response: `{ "data": [ticketItem], "total": n }`.
+
+| Result | What to do |
+|---|---|
+| One row with `ontologyData` | Continue to T2. |
+| No row, or `ontologyData` is null | The ticket has not been analysed in this project. Say so and offer: **(a)** trigger Scope Analysis by updating the ticket or adding a comment in Jira (the agent runs on `ticket_updated` and `comment_created`), then re-run this skill; **(b)** continue without a scope — read the ticket (Atlassian MCP when connected, else ask the user to paste it) and run **Workflow A** on it. Never generate silently without a scope. |
+| The ticket changed after `updatedAt` (check the Jira `updated` field when the Atlassian MCP is connected) | The scope may be stale. Say so and offer the same re-trigger, or continue with the saved scope. |
+
+### T2. READ — Understand the scope
+
+`ontologyData` holds one section per ontology — `functional`, `design`, `architecture`, `code` — each
+`{ nodes[], summary: {new, update, existing, delete}, confidence, confidenceTier, summaryText }`, plus
+`changeSummary`, `crossOntologyTrace`, `advisoryWarnings` and `jiraTicketUrl`.
+
+Every node carries `status`, which says what the change does to it:
+
+| `status` | Meaning for code generation |
+|---|---|
+| `new` | Build it. For a code node: create the file/class/function at `path` in `repositoryName`. |
+| `update` | Change it. `updates[]` describes the target state (`to`). |
+| `existing` | Context: read it, reuse it, keep it working. Do not change it without a reason from a `new`/`update` node. |
+| `delete` | Remove it, together with its tests and any wiring. |
+
+- **`changeSummary`** — one paragraph of intent; open the plan with it.
+- **`functional.nodes`** — Persona → Outcome → Scenario → Step → Action (`label`, `parentId`, `name`,
+  `description`, `reason`). The Actions are the behaviour to implement. For a Scenario that already exists,
+  call `Get_all_steps_actions_for_a_scenario_id` to get every action and its API contract (`HAS_API`).
+- **`design.nodes`** — the pages and components to build or change.
+- **`architecture.nodes`** — which service, gateway, queue or store the change lives in; `updates[]` on
+  them describes the target topology.
+- **`code.nodes`** — `File` / `Class` / `Function` with `path` and `repositoryName`: **the edit list**.
+- **`crossOntologyTrace`** — `{ functional: "Action: …", implementedBy: [{ reference, inScope }] }`: which
+  files implement each action. Use it to place code and to name tests. An `implementedBy` entry with
+  `inScope: false` is related code the scope did not list: read it for context, do not edit it (see T5).
+- **`advisoryWarnings`** — gaps the analysis noticed (for example a functional node with no code). Show
+  them in the plan.
+- **`confidenceTier`** — when `functional` or `code` is `low`, or their `nodes` are empty, show the
+  section's `summaryText` and ask whether to proceed with what there is, re-trigger the analysis, or fall
+  back to Workflow A.
+
+### T3. PLAN — Show it before writing code
+
+Print a short plan and continue unless the user objects:
+
+```
+Ticket: PAY-482 — Partial refunds        (scope saved 2026-11-27, confidence: high)
+Intent: <changeSummary>
+Personas: Finance Admin (update), System (new)
+Scenarios: Issue Partial Refund (new) · Reconcile Settlement (update)
+Files: payments-service  ~ src/refunds/refund.service.ts   + src/refunds/dto/partial-refund.dto.ts
+       web-portal        ~ src/pages/RefundDialog.tsx
+Warnings: <advisoryWarnings, if any>
+```
+
+### T4. LOCATE — Find the repositories locally
+
+Map each `repositoryName` in `code.nodes` to a local checkout (the working directory, or a sub-folder
+of the workspace with that name). If one is missing, ask for its path — do not clone without asking.
+Detect the repository's stack and conventions from its files, then read every `existing` / `update`
+code node and the files `crossOntologyTrace` links to the scope's actions. Use `Code_Graph_Search` /
+`Get_Code_Nodes_By_Label` only to find patterns the scope does not name (validators, error types, test
+helpers).
+
+### T5. GENERATE — Inside the scope
+
+- Implement every `new` and `update` Action; keep every `existing` one working; remove `delete` nodes.
+- **Create or modify only the files in `code.nodes`**, plus the tests for them.
+- When a correct change needs a file **outside** the scope, stop and list it with the reason. Let the
+  user choose: **(a)** add it — and warn that Merge Validation will flag it unless the ticket's scope is
+  refreshed (update the ticket so Scope Analysis re-runs); or **(b)** leave it and note the gap.
+- Follow the repository's own patterns (from T4), not the defaults of Workflows B/C.
+- Mark new functions with a short comment naming the ticket key and the Action they implement.
+
+### T6. TEST — From the scope's scenarios
+
+Write tests as in A5, for the scope's `new` / `update` Scenarios only, using the repository's test
+framework. Run the existing test command when there is one, and report failures as they are.
+
+### T7. HAND OFF
+
+- Report the files changed against the scope (`in scope: 6 of 6`, plus any additions the user approved),
+  the Actions implemented, and anything left undone.
+- Commit or push only when the user asks. If they do: branch `<KEY>-<short-slug>`, commit messages
+  starting with `<KEY>:` so the PR links to the ticket.
+- Remind the user that Merge Validation will check the PR against this scope and KG Sync will update the
+  graph after the merge.
 
 ---
 

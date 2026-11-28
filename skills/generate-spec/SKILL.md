@@ -1,587 +1,208 @@
 ---
 name: generate-spec
 description: >
-  Generate a functional specification document from the functional graph.
-  Outputs structured Markdown grouped by persona with citations.
-  Use when: "generate spec", "generate document", "functional spec",
-  "create specification", "export functional graph".
+  Help business analysts turn a requirement into an accurate, complete, development-ready ticket, grounded in
+  the actual system. Takes an existing Jira ticket to refine (key or URL) or new requirement text / a document,
+  runs analyze-functional, analyze-design and analyze-architecture in report mode plus the code and data checks, and
+  merges what they find into one report: the personas
+  involved, what already exists to reuse, gaps, conflicts, dependencies and open questions. After the analyst
+  resolves them, it writes the ticket description in a fixed structure that Breeze's Scope Analysis agent and
+  `/breeze:generate-code <KEY>` consume, and — only on approval — updates the Jira ticket or creates new ones.
+  It does not write to the Breeze graph. Use when: "refine this ticket", "review PAY-482", "draft a story for X",
+  "is this requirement ready", "write the ticket for this requirement", "spec out this story / task / epic",
+  "check this BRD section before we raise tickets". (To document the existing system as an FRD, use
+  `/breeze:generate-docs`.)
 ---
 
-## Guard
+## Project
 
-Read `.breeze.json`. If missing or incomplete, tell the user to run `/breeze:project setup`.
-Extract `projectUuid`.
+This skill is project-bound — it needs a `projectUuid`. Resolve it per `CLAUDE.md` at the plugin root: a `--project <name|uuid>` flag, a bare UUID, or a natural-language project hint in the prompt → otherwise the `projectUuid` in `.breeze.json`. A per-invocation override applies to that invocation only and must NOT mutate `.breeze.json`. If no project resolves, list accessible projects via `Call_List_Project_` and ask the user to pick (or run `/breeze:project setup`). Announce the active project on the first response line: `Project: <name> (<uuid>)`. Auth handling on Breeze MCP 401s is also covered in `CLAUDE.md` (point the user at `/breeze:project auth`).
 
----
+# Generate Spec — development-ready tickets
 
-## Scope Resolution
+**Goal:** a ticket a developer — or `/breeze:generate-code <KEY>` — can build from without coming back with
+questions. Most delivery problems start with a ticket that missed a persona, an existing behaviour, a
+dependency or a conflict; this skill finds those *before* the ticket reaches development.
 
-Determine scope from `$ARGUMENTS`:
-
-### No arguments — show options guide
-
-If `$ARGUMENTS` is empty or missing, do NOT generate anything.
-Instead, present the user with a guide:
+**Where it sits:**
 
 ```
-**What would you like to generate?**
-
-| Option | Command | Description |
-|--------|---------|-------------|
-| **Plain Markdown** | `--plain` | Functional Requirements Document with numbered sections (FR-001), scenario IDs (SC-01), nested step/action format. Best for: quick reference, sharing in PRs, formal specs. |
-| **Rich Markdown** | `--full` | Everything in plain + AI-synthesized document overview, project context, business objectives, stakeholders, per-outcome business value, NFR section, glossary. Best for: stakeholder reviews, client deliverables, comprehensive documentation. |
-| **Plain HTML** | `--html` | Interactive single-file viewer with sidebar navigation, search, collapsible accordions, light/dark theme. Best for: team browsing, client demos, embedding in wikis. |
-| **Rich HTML** | `--html --full` | Everything in plain HTML + all AI enrichments rendered visually — stakeholder cards, persona descriptions. Best for: client deliverables, executive presentations, full specification review. |
-
-**Additional options** (append to any command above):
-- `--mermaid` — Include mermaid workflow diagrams per outcome (requires `--full`)
-- Scope: full project (default), single persona, or single outcome
-
-**Examples:**
-- `/breeze:generate-spec --plain` — plain FRD markdown
-- `/breeze:generate-spec --full --mermaid` — rich FRD with diagrams
-- `/breeze:generate-spec --html --full --mermaid` — rich HTML with diagrams
-- `/breeze:generate-spec --full "Financial Institution User"` — single persona
-
-**Export to other formats** (after generating markdown):
-- Word: `/breeze:generate-spec --export docx`
-- PDF:  `/breeze:generate-spec --export pdf`
-
-**After generation**, you can review and give feedback to improve any section — I'll update and regenerate instantly.
-
-What would you like to generate?
+analyst ──► /breeze:generate-spec ──► Jira ticket (structured)
+                                            │ ticket updated
+                                            ▼
+                               Scope Analysis agent (saves the ticket's scope)
+                                            ▼
+                     developer ──► /breeze:generate-code <KEY>  ──► PR
+                                            ▼
+                     Merge Validation (PR inside scope?) ──► merge ──► KG Sync (graph updated)
 ```
 
-Wait for the user to choose before proceeding.
-
-### Export (`--export`)
-
-When `$ARGUMENTS` contains `--export docx` or `--export pdf`:
-
-1. Check if `{project-name}-functional-spec.md` exists in the project root.
-   If not, tell the user to generate the markdown first.
-
-2. Check if `pandoc` is installed:
-   ```bash
-   which pandoc
-   ```
-   If not found, tell the user:
-   "pandoc is required for export. Install it with:
-   `sudo apt install pandoc` (Linux) or `brew install pandoc` (Mac)"
-
-3. Pre-render mermaid diagrams:
-   ```bash
-   python3 {SKILL_BASE_DIR}/scripts/render-mermaid.py {project-name}-functional-spec.md {project-name}-functional-spec-export.md
-   ```
-   - If mermaid blocks exist and rendering succeeds, use `{project-name}-functional-spec-export.md` for conversion
-   - If no mermaid blocks found, use `{project-name}-functional-spec.md` directly
-   - If rendering fails (no chromium/mmdc), warn the user and proceed with `{project-name}-functional-spec.md`
-     ("Mermaid diagrams will appear as code blocks. Install chromium for rendered diagrams.")
-
-4. Run the conversion:
-   ```bash
-   # For DOCX
-   pandoc <source.md> -o {project-name}-functional-spec.docx --from=gfm
-
-   # For PDF (requires a LaTeX engine)
-   pandoc <source.md> -o {project-name}-functional-spec.pdf --from=gfm --pdf-engine=xelatex
-   ```
-
-5. Clean up temporary files:
-   ```bash
-   rm -rf _mermaid_images/ {project-name}-functional-spec-export.md
-   ```
-
-6. Print: "Exported to {project-name}-functional-spec.docx" (or .pdf)
-
-Note: The `--full` markdown works best for export since it includes
-all the enrichment content (including mermaid diagrams rendered as
-images). Plain markdown exports work too but will be more concise.
-
-### With arguments — resolve scope
-
-- **"all" / "full"** -> Generate for the entire project (all personas)
-- **Persona name** (e.g., "Financial Institution User") -> Generate for that persona only
-- **Outcome name** (e.g., "Manage Integrations") -> Generate for that outcome only
-
-If the scope is ambiguous, ask the user to clarify.
+**What this skill never does:** it does not create or update Breeze graph nodes. The graph describes what
+the system *does*; a requirement is not built yet. KG Sync updates the graph after the merge. (To capture
+requirement documents into the graph for a greenfield project, use `/breeze:analyze-functional --write`.)
 
 ---
 
-## Data Collection
+## Step 0 — Know the project
 
-### Full Project Scope
+Run the readiness checks in [references/graph-search-playbook.md §1](references/graph-search-playbook.md) once:
+project context, repositories and their sync state, personas (human and System halves), and whether the design,
+architecture and data layers are populated. Classify the project as **greenfield**, **brownfield** or **mixed**.
 
-Call `Get_complete_functional_graph` with the project UUID.
-This returns the **entire hierarchy** in a single call:
+Say it in two lines at the top of the report, e.g. *"Brownfield: 4 repos (billing-api synced 3 days ago,
+web-portal not onboarded). No design graph."* Every later "not found" is read against this: an empty or unsynced
+layer gives **Can't tell**, never **Not found**.
 
-```
-{
-  project: { ... },
-  personas: [
-    {
-      id, persona, outcomes: [
-        {
-          id, outcome, description, citations, scenarios: [
-            {
-              id, scenario, description, steps: [
-                {
-                  id, step, description, order, actions: [
-                    { id, action, description, order }
-                  ]
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ],
-  summary: { ... }
-}
-```
+## Step 1 — Take the input
 
-The response will be large (often 500K+ characters) and will be
-auto-saved to a file on disk. This is expected — NOT an error.
-The file path will be shown in the tool result message.
-
-To process the data, use Bash with `python3` or `jq` to:
-1. Parse the saved JSON file
-2. Extract the `personas` array from the nested wrapper:
-   `data[0].text` → parse JSON → `[0].text` → parse JSON → `[0].data.personas`
-3. Transform it into the Markdown structure
-4. Write the result directly to the output file
-
-This approach avoids loading the entire graph into the conversation
-context. Use a single Bash script to read, transform, and write.
-
-If scope is a specific **persona**, filter the `personas` array
-to that persona only.
-
-If scope is a specific **outcome**, find it within the personas
-array and generate only that outcome's section (include the parent
-persona name for context).
-
-### Scoped Queries (Single Persona or Outcome)
-
-For scoped queries, you MAY use the individual hierarchy tools
-instead to avoid the expensive full-graph call:
-
-- `Get_all_personas` -> `Get_all_outcomes_for_a_persona_id`
-  -> `Get_all_scenarios_for_a_outcome_id`
-  -> `Get_all_steps_actions_for_a_scenario_id`
-
-Parallelize calls at each level.
-
-### Important
-
-- Extract `citations` from outcome entities. Citations contain
-  `documentId` and `documentName`. Collect unique document names
-  for the Sources column.
-- If a level returns no children, note it as "(No scenarios defined)"
-  or "(No steps defined)" in the output.
-
----
-
-## Document Generation
-
-Once all data is collected, generate a single Markdown document
-following the structure below **exactly**.
-
----
-
-## Output Structure
-
-### Mode 1 — Plain (`--plain` or default)
-
-Use this mode when `$ARGUMENTS` does NOT contain `--full`.
-
-Generates a Functional Requirements Document (FRD) with nested structure:
-
-```
-# {Project Name}
-
-## Functional Requirements Document
-
-| | |
+| Input | What to do |
 |---|---|
-| **Version** | 1.0 |
-| **Date** | {current date} |
-| **Source** | Breeze.AI Functional Graph — {N} personas, {N} outcomes, ... |
+| **Jira key or URL** (`PAY-482`, `…/browse/PAY-482`) | **Refinement mode.** Fetch the ticket with the Atlassian MCP (`getJiraIssue`): summary, description, acceptance criteria, issue type, status, labels, components, comments, linked issues, parent/epic and child issues. Keep the original description verbatim — it is preserved on write-back (Step 6). If the Atlassian MCP is not connected, ask the user to paste the ticket. |
+| **Text, a pasted spec, or a document** | **Drafting mode.** Use it as the requirement. For a document already uploaded to the project, use `Documents` to read the relevant section. |
+| **Images, Figma, screenshots** | Run `/breeze:visual-to-text` first, then pass its stories here. Say so and stop. |
 
----
+**Issue type.** Take it from the ticket, or ask in drafting mode: **Story** (user-facing behaviour), **Task**
+(technical work, usually the `System` persona or none), **Bug** (behaviour differs from what is expected),
+**Epic** (several shippable capabilities) or **Spike** (a question to answer). The type picks the template variant
+in Step 6.
 
-## Table of Contents
+**Size.** When the requirement holds several independently shippable capabilities, list them and agree which to
+spec in this run. For an Epic, the output is the epic plus one child ticket per capability.
 
-1. [Persona Summary](#persona-summary)
-2. [FR-001 — {Persona Name}](#fr-001--{persona-slug})
-   - 2.1 [{Outcome Name}](#anchor)
+## Step 2 — Understand the requirement
 
----
+Extract, in plain language:
 
-## 1. Persona Summary
+- **Capabilities** — the distinct things that must become possible or happen. Each one gets a presence verdict in
+  Step 3; keep them small enough to judge ("partial refund of a card payment", not "refunds").
+- **Actors** — every role mentioned ("customer", "admin", "the system", another system), and the platform (web
+  portal, admin app, mobile, API) where it applies.
+- **Business rules** — limits, validations, formulas, states, permissions, timings.
+- **Data** — the entities and fields it reads or changes.
+- **Non-functional needs** — performance, security, audit, accessibility, localisation.
+- **For a Bug** — the expected behaviour, the observed behaviour, and where it happens.
+- **Unclear points** — anything a developer would have to guess.
 
-| ID | Persona | Outcomes | Description |
-|----|---------|----------|-------------|
-| FR-001 | {Persona Name} | {N} | |
+## Step 3 — Ground it in the system
 
----
+Follow [references/graph-search-playbook.md](references/graph-search-playbook.md) throughout: search in the graph's
+words, confirm every absence with an exact text search, follow the two halves of a feature, and cite evidence.
 
-## 2. FR-001 — {Persona Name}
+Run the per-layer analysis skills in **report mode** (they write nothing — see
+[`../shared/analysis-modes.md`](../shared/analysis-modes.md)), plus the code and data checks, and collect one layer
+report from each:
 
-### 2.1 {Outcome Name}
+| Layer | How | Reference |
+|---|---|---|
+| Functional | `analyze-functional`, report mode (Steps 1–2.5) | [`../analyze-functional/SKILL.md`](../analyze-functional/SKILL.md) |
+| Design | `analyze-design`, report mode (Steps 0–2.5) | [`../analyze-design/SKILL.md`](../analyze-design/SKILL.md) |
+| Architecture | `analyze-architecture`, report mode (Steps 1–5) | [`../analyze-architecture/SKILL.md`](../analyze-architecture/SKILL.md) |
+| Code | impact-analysis Step 2.3 (code graph deep-dive) | [`../impact-analysis/SKILL.md`](../impact-analysis/SKILL.md) |
+| Data | impact-analysis Step 2.4 (data layer, schema side) | [`../impact-analysis/SKILL.md`](../impact-analysis/SKILL.md) |
 
-> **Sources:** `{document1.pdf}`, `{document2.pdf}`
+- Give every layer the capability list and actors from Step 2, the platform, and the ticket key when there is one.
+- Run the layers in parallel when sub-agents are available (one per layer); otherwise one after another. Each returns
+  only its layer report — not its working notes.
+- The layer skills do **not** ask their own clarification questions here; they return them under *Questions*, and
+  this skill asks them once, together, in Step 5.
+- Never run a layer skill in write mode from this skill.
 
-- **SC-01 {Scenario Name}** — {description}
-    - **Step 1: {Step Name}**
-        - → {Action 1}
-        - → {Action 2}
-    - **Step 2: {Step Name}**
-        - → {Action 1}
-- **SC-02 {Scenario 2}**
-    - **Step 1: {Step Name}**
-        - → {Action 1}
+Then build the **feature presence matrix**: one row per capability, with the verdict from the playbook §5
+(*Exists*, *Partly exists*, *In code, not documented*, *Documented, not built*, *Not found*, *Can't tell*) and its
+evidence. Before any *Not found*, run the playbook §3 exact searches yourself if no layer report shows them.
 
----
-```
+**For a Bug,** locate the behaviour instead: the Scenario and Actions that describe the expected behaviour, and the
+code that implements them (route → handler → service, via the `HAS_API` url and code citations). The difference
+between what the graph says and what the code does is often the bug.
 
-**Format rules:**
-- Personas are numbered as FR-001, FR-002, etc.
-- Outcomes are numbered under their persona (2.1, 2.2, etc.)
-- Scenarios are prefixed with SC-01, SC-02, etc.
-- Steps and actions are nested list items under their scenario
-- Steps and actions are sorted by their `order` attribute when present
-- Citations appear as Sources at the outcome level
+## Step 4 — Report
 
----
-
-### Mode 2 — Full (`--full`)
-
-Use this mode when `$ARGUMENTS` contains `--full`.
-
-Generates the same FRD structure as plain mode, plus AI-synthesized
-enrichment sections:
-
-```
-## 1. Document Overview
-
-{Executive summary synthesized from all personas, outcomes, scenarios}
-
-| | |
-|---|---|
-| **Personas** | {N} |
-| **Outcomes** | {N} |
-...
-
-## 2. Project Context
-
-### Key Business Objectives
-1. {Objective}
-
-### Key Stakeholders
-| Role | Interest |
-|------|----------|
-| {Persona name} | {What they care about} |
-
-### Key Capabilities
-- {Capability}
-```
-
-The persona summary table includes descriptions, and per-outcome
-sections include business value text.
-
-**Full mode rules:**
-- Executive Summary, Business Objectives, Key Capabilities, and
-  Key Stakeholders are **synthesized by you** from the graph data.
-  Do NOT call any extra tools for this — derive from collected data.
-- Per-outcome Business Value is **synthesized by you** from that
-  outcome's scenarios, steps, and actions.
-- Mermaid diagrams are only included when `--mermaid` flag is
-  passed. Do NOT generate them otherwise.
-
----
-
-## File Output
-
-After generating the document:
-
-### Markdown output (default)
-
-Use the project name from the graph data for output filenames.
-Lowercase and hyphenate: e.g., "Kinective" → `kinective-functional-spec.md`.
-
-Use the markdown generator script:
-
-```bash
-# Plain mode (no enrichments)
-python3 {SKILL_BASE_DIR}/scripts/generate-markdown.py <saved-json-file> {project-name}-functional-spec.md
-
-# Full mode with enrichments
-python3 {SKILL_BASE_DIR}/scripts/generate-markdown.py <saved-json-file> {project-name}-functional-spec.md --enrichments enrichments.json
-```
-
-The script generates a Functional Requirements Document (FRD) with:
-- Numbered sections per persona (FR-001, FR-002, etc.)
-- Numbered outcomes (4.1, 4.2, etc.)
-- Scenario IDs (SC-01, SC-02, etc.)
-- Nested step/action format with indentation
-- Steps and actions sorted by their `order` attribute when present
-- Source citations preserved at the outcome level
-- Plain mode: scenarios, steps, actions grouped by persona
-- Full mode (with `--enrichments`): adds document overview, project
-  context, business objectives, stakeholders, persona descriptions,
-  per-outcome business value, optional mermaid diagrams, NFR and
-  glossary sections
-
-**Custom templates** (requires `pip install jinja2`):
-
-```bash
-python3 {SKILL_BASE_DIR}/scripts/generate-markdown.py <saved-json-file> output.md --template /path/to/custom.md.j2
-```
-
-Built-in templates are in `{SKILL_BASE_DIR}/scripts/templates/`:
-- `frd-plain.md.j2` — FRD markdown (default, no enrichments)
-- `frd-full.md.j2` — FRD with enrichments (overview, context, NFR, glossary)
-- `plain.html.j2` — HTML without enrichments
-- `full.html.j2` — HTML with enrichments
-
-Templates receive a standard context with `personas` (preprocessed with
-`_outcomes`, `_scenarios`, `_sorted_steps`, `_enrichment` etc.),
-`project_name`, `generated`, `totals`, `enrichments`, and
-`has_enrichments`. See `template_engine.py` for the full context schema
-and available Jinja2 filters (`slugify`, `escape_pipe`, `e`, `url_encode`,
-`sort_by_order`, `get_citations`).
-
-Print a summary:
+Merge the layer reports and the matrix into one report. De-duplicate items that two layers found. Show it in this
+order:
 
 ```
-Written to {project-name}-functional-spec.md
+Project: <greenfield | brownfield | mixed> — <empty / stale layers>
+Requirement: <one sentence>            Type: <Story | Task | Bug | Epic | Spike>
 
-  {N} personas, {N} outcomes, {N} scenarios, {N} steps, {N} actions
+What exists today
+  Capability                          Verdict                   Evidence
+  <capability>                        Exists                    Scenario "<name>"; POST /refunds; RefundService.issue()
+  <capability>                        Partly exists             UI half only: Scenario "<name>" (Customer); no System scenario
+  <capability>                        In code, not documented   billing-api: ReminderJob.run(); no functional node
+  <capability>                        Documented, not built     Scenario "<name>"; searched code in billing-api, web-portal
+  <capability>                        Not found                 searched: <places>
+  <capability>                        Can't tell                web-portal not onboarded
 
-To convert to other formats:
-  docx:  pandoc {project-name}-functional-spec.md -o {project-name}-functional-spec.docx
-  pdf:   pandoc {project-name}-functional-spec.md -o {project-name}-functional-spec.pdf
-  html:  use --html flag instead
+Who needs this
+  <Persona> (<platform>)   NEW | IMPACTED     <why, one line>
+
+Reuse — already built
+  Functional / Design / Architecture / Data / Code   <named nodes>
+
+New work
+  <layer>      <what has to be built or changed>
+
+Conflicts
+  <requirement says X> vs <graph node "<name>" says Y>
+
+Terminology
+  "<term in requirement>" → use "<graph term>"
+
+Dependencies & risks
+  <other teams, services, contracts, data migrations, feature flags>
+
+Questions for the product owner
+  Blocking:      1. …
+  Nice to know:  2. …
 ```
 
-### HTML output (`--html`)
+Every line names the graph node, route, path or table it came from, and every *Not found* names the places searched.
+Keep the report about the requirement — no implementation design.
 
-When `$ARGUMENTS` contains `--html`:
+## Step 5 — Refine with the analyst
 
-1. Call `Get_complete_functional_graph` to get the full graph JSON.
-   The response will be saved to a file on disk (expected behavior).
+Walk the analyst through the conflicts and **blocking** questions first, then the rest. For each: keep, change or
+drop the requirement, and record the answer. Offer the graph term for each terminology mismatch. Point out what the
+presence matrix changes:
 
-2. **If `--full` is also present**, generate AI enrichments using
-   the extraction script and AI synthesis:
+- **Exists** — maybe no ticket is needed, or the ticket is only the difference.
+- **Partly exists** — the ticket covers the missing half or persona only.
+- **Documented, not built** — confirm the behaviour is still wanted.
+- **In code, not documented** — the ticket must keep that behaviour working, so name it under *Existing behaviour*.
 
-   a. Run the extraction script to produce a compact outline:
+Re-run the relevant part of Step 3 when an answer changes the scope (a new persona, platform or data entity).
 
-   ```bash
-   python3 {SKILL_BASE_DIR}/scripts/extract-graph-summary.py <saved-json-file> outline outline.json
-   ```
+Repeat until there are **no open conflicts** and no blocking question is left. Questions the analyst cannot answer
+now stay in the ticket under *Open questions*, and the ticket is marked not ready (Step 6).
 
-   This produces a ~60-130 KB JSON with persona/outcome/scenario names
-   and step names — small enough to read in conversation context.
+## Step 6 — Write the ideal ticket
 
-   b. Read `outline.json` (in chunks if needed per persona) and
-      synthesize the **top-level enrichments**:
-      - `executiveSummary`, `keyBusinessObjectives`, `keyStakeholders`,
-        `keyCapabilities`, `personaEnrichments`
+Write the description with [references/ticket-template.md](references/ticket-template.md), using the variant for
+the issue type. The section order and headings are what downstream agents look for. One ticket per independently
+shippable capability. When the requirement splits, draft each one and show how they relate (blocks / relates to;
+child of the epic).
 
-   c. For **per-outcome enrichments**, use batch extraction:
+Check the **Definition of Ready** (template §Ready) and show the result with the draft. A ticket that fails it is
+still written, with the gaps listed. It is not presented as ready.
 
-   ```bash
-   python3 {SKILL_BASE_DIR}/scripts/extract-graph-summary.py <saved-json-file> batch outcome-details/
-   ```
+Show the drafted ticket(s) in full and ask what to do with them:
 
-   This produces one JSON file per outcome (~2-10KB each) in
-   `outcome-details/` with a `_manifest.json` index. Read each
-   outcome file and synthesize its enrichments.
+- **Refinement mode:** update the ticket's description (the original text is kept at the end), optionally
+  set the summary and add acceptance criteria, labels and links. Or post the refined version as a comment
+  instead, if the team prefers.
+- **Drafting mode:** create the ticket(s) in a Jira project and issue type the analyst names, linked to an
+  epic when given. Or just hand back the text.
 
-   Alternatively, for a single outcome:
-   ```bash
-   python3 {SKILL_BASE_DIR}/scripts/extract-graph-summary.py <saved-json-file> outcome <outcome-id> outcome-detail.json
-   ```
+Follow [references/jira-write-rules.md](references/jira-write-rules.md): **no Jira write without explicit
+confirmation**, never delete content, one confirmation per ticket.
 
-   d. Write the combined `enrichments.json` file:
+## Step 7 — Hand over
 
-   ```json
-   {
-     "executiveSummary": "2-3 paragraph overview...",
-     "keyBusinessObjectives": ["Objective 1", "Objective 2"],
-     "keyStakeholders": [
-       {
-         "role": "<actual persona name>",
-         "interest": "What this persona cares about"
-       }
-     ],
-     "keyCapabilities": ["Capability 1", "Capability 2"],
-     "personaEnrichments": {
-       "<persona-name>": {
-         "description": "1-2 sentence description"
-       }
-     },
-     "outcomeEnrichments": {
-       "<outcome-id>": {
-         "businessValue": "1-2 sentence value statement",
-         "mermaidDiagram": "graph TD\n  A[Persona] -->|action| B[Feature]"  // only if --mermaid
-       }
-     }
-   }
-   ```
+Tell the analyst what happens next:
 
-   **Synthesis guidelines:**
-
-   *Top-level (from outline):*
-   - Executive Summary: What the app does, who uses it, key value.
-   - Business Objectives: 4-6 high-level goals from outcome names.
-   - Stakeholders: Use ACTUAL persona names as role (not invented).
-     Include interest description for each.
-   - Capabilities: 5-8 cross-cutting capabilities from outcomes.
-   - Persona Descriptions: 1-2 sentences per persona.
-
-   *Per-outcome (from outcome detail files):*
-   Synthesize across ALL scenarios — do not document individually.
-   - Business Value: What business problem does this outcome solve?
-   - Mermaid Diagram (**only if `--mermaid` flag is present**):
-     `graph TD` format. Represent the outcome as a container/subgraph.
-     Show high-level flow and dependencies. 5-10 nodes max. Avoid
-     UI-level or step-level detail. Skip for straightforward CRUD
-     outcomes. Do NOT generate mermaid diagrams unless the user
-     explicitly passes `--mermaid`.
-
-3. Run the HTML generator script:
-
-```bash
-# Without enrichments (--html only)
-python3 {SKILL_BASE_DIR}/scripts/generate-html.py <saved-json-file> {project-name}-functional-spec.html
-
-# With enrichments (--html --full)
-python3 {SKILL_BASE_DIR}/scripts/generate-html.py <saved-json-file> {project-name}-functional-spec.html --enrichments enrichments.json
-
-# Custom template (requires pip install jinja2)
-python3 {SKILL_BASE_DIR}/scripts/generate-html.py <saved-json-file> output.html --template /path/to/custom.html.j2
-```
-
-Where `{SKILL_BASE_DIR}` is the base directory of this skill
-(provided at the top of the skill prompt).
-
-The script:
-- Reads the MCP tool JSON output (handles the nested wrapper format)
-- Optionally reads enrichments JSON for AI-synthesized content
-- Generates a standalone HTML file with:
-  - Executive Summary section (if enrichments provided)
-  - Key Business Objectives section (if enrichments provided)
-  - Key Stakeholders cards (if enrichments provided)
-  - Key Capabilities section (if enrichments provided)
-  - Per-outcome Business Value (if enrichments provided)
-  - Sidebar navigation with Outcomes/Scenarios tabs
-  - Clickable stakeholder cards linking to persona sections
-  - Search/filter across outcomes and scenarios
-  - Light/dark theme toggle + font size toggle
-  - Collapsible scenario accordions (grouped under parent)
-  - Workflow steps with numbered indicators
-  - Action items with descriptions
-  - Source document citations
-  - Responsive design (mobile-friendly)
-  - Stats dashboard (personas, outcomes, scenarios, steps, actions)
-- No build step, no dependencies — single HTML file
-
-4. Print: "Written to {project-name}-functional-spec.html — open in any browser."
-
----
-
-## Feedback & Customization
-
-After generating a document, the user may want to review and improve it.
-The enrichments architecture makes this a simple edit-regenerate loop.
-
-### How it works
-
-The AI-synthesized content lives in `enrichments.json`, separate from
-the graph data. The scripts (`generate-html.py`, `generate-markdown.py`)
-are pure renderers — they just combine graph + enrichments into output.
-
-So to improve the document:
-1. User gives feedback in natural language
-2. You update `enrichments.json` (targeted edit, not full regeneration)
-3. Re-run the script → updated document in seconds
-
-### Handling feedback
-
-When the user gives feedback after document generation:
-
-1. **Check if `enrichments.json` exists** in the project root.
-   If yes, read it — you'll edit it, not regenerate from scratch.
-
-2. **Map feedback to enrichment fields:**
-
-   | User says | Edit in enrichments.json |
-   |-----------|--------------------------|
-   | "executive summary is too generic" | Update `executiveSummary` |
-   | "wrong persona description" | Update `personaEnrichments.<name>.description` |
-   | "mermaid for X is wrong" | Update `outcomeEnrichments.<id>.mermaidDiagram` |
-   | "stakeholder interest is inaccurate" | Update `keyStakeholders[].interest` |
-   | "this outcome description doesn't reflect what it does" | Update `outcomeEnrichments.<id>.businessValue` |
-
-3. **For deeper feedback** (e.g., "the Manage Integrations section
-   doesn't capture the full workflow"), use the extraction script
-   to get the outcome detail, re-read the scenarios, and update
-   the relevant enrichment fields with better synthesis:
-
-   ```bash
-   python3 {SKILL_BASE_DIR}/scripts/extract-graph-summary.py <saved-json-file> outcome <outcome-id> /tmp/outcome-detail.json
-   ```
-
-   Read the detail, re-synthesize, update enrichments.json.
-
-4. **Re-run the generator script** (same command as initial generation):
-
-   ```bash
-   # For HTML
-   python3 {SKILL_BASE_DIR}/scripts/generate-html.py <saved-json-file> {project-name}-functional-spec.html --enrichments enrichments.json
-
-   # For Markdown
-   python3 {SKILL_BASE_DIR}/scripts/generate-markdown.py <saved-json-file> {project-name}-functional-spec.md --enrichments enrichments.json
-   ```
-
-5. **Tell the user** what was changed and that the document has been
-   regenerated.
-
-### Important
-
-- Do NOT re-fetch the graph data unless the user says the graph
-  has changed. The saved JSON file from the initial generation is
-  sufficient for re-renders.
-- Do NOT regenerate the entire enrichments.json for a single piece
-  of feedback. Make targeted edits.
-- If the user provides very specific text (e.g., "change the executive
-  summary to: ..."), use their exact wording.
-- If the user asks to "regenerate" or "start fresh", then regenerate
-  enrichments from scratch using the extraction + synthesis flow.
-
----
-
-## Error Handling
-
-- If a persona has no outcomes, include it with a note:
-  "No outcomes defined for this persona."
-- If an outcome has no scenarios, include it with a note:
-  "No scenarios defined for this outcome."
-- If API calls fail, report which persona/outcome failed and
-  continue with the rest. Do NOT abort the entire document.
-
----
-
-## Future Extensibility (NOT YET IMPLEMENTED)
-
-This skill currently supports `--type functional` only (the default).
-Future versions may support:
-
-- `--type architecture` — Generate from architecture ontology
-- `--type code` — Generate from code ontology
-
-Do NOT implement these yet. If the user asks for them, inform them
-that only functional document generation is currently supported.
+- Updating or creating the ticket triggers the **Scope Analysis** agent (where it is set up for the project),
+  which saves the ticket's scope and posts its impact report on the ticket.
+- When the ticket is ready, a developer runs **`/breeze:generate-code <KEY>`**, which builds from that scope.
+- Questions left open are listed on the ticket; the ticket should not move to "Ready" until they are answered.
+- Capabilities marked *In code, not documented* are gaps in the graph; mention them so whoever owns the graph can
+  regenerate that area.

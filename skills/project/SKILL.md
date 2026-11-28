@@ -320,7 +320,7 @@ designs).
        - /breeze:generate-functional-from-ui  <fe>  User-persona functional graph
        - /breeze:generate-functional-from-backend <be>  System-persona functional graph
        - /breeze:validate-functional-graph          quality check
-       - /breeze:generate-spec                       export a functional specification
+       - /breeze:generate-docs                       export a functional specification
 
        Greenfield (designs / docs, no code yet):
        - /breeze:visual-to-text                      Figma / PDF / images → user stories
@@ -350,7 +350,7 @@ designs).
 - **Per-invocation `--project` overrides on analysis skills are outside this
   skill's scope.** This skill manages the persisted active project via
   `.breeze.json`. Per-invocation overrides belong to `search`,
-  `impact-analysis`, `generate-spec`, and the rest.
+  `impact-analysis`, `generate-docs`, and the rest.
 - **Never mutate `.breeze.json` outside `use` / `create` / `setup`.** For
   cross-project queries within an invocation, pass `uuid` directly to MCP tool
   calls instead of switching the active project.

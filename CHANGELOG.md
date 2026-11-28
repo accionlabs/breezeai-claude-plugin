@@ -10,6 +10,62 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 
 ## [Unreleased]
 
+## [3.14.0] — 2026-11-28
+
+### Added
+- `generate-spec` (new skill): helps analysts and product owners turn a requirement into an accurate,
+  development-ready ticket, grounded in the actual system. Refines an existing Jira ticket (key or URL) or drafts from
+  text / a document; runs `analyze-functional`, `analyze-design` and `analyze-architecture` in report mode plus the
+  code and data checks from `impact-analysis`, and merges them into one report (personas, reuse, gaps, conflicts,
+  terminology, dependencies, open questions); works through them with the analyst; then writes the ticket in a fixed
+  template (`references/ticket-template.md`) that Scope Analysis and `/breeze:generate-code <KEY>` consume. Jira
+  writes only on explicit confirmation, with the original description kept verbatim. It never writes to the graph.
+  It starts by checking what the project's graph holds (repos and sync state, persona halves, empty layers) and
+  builds a **feature presence matrix**: every capability gets a verdict (exists, partly exists, in code but not
+  documented, documented but not built, not found, can't tell) with evidence or the places searched. A search
+  playbook (`references/graph-search-playbook.md`) covers exact-text confirmation of absence, the human/System halves
+  joined on the API url, cross-repo limits of the call graph, platforms and persona aliases. The template has
+  variants for Story, Task, Bug, Epic and Spike, and a Definition of Ready checklist.
+- `generate-code`: **ticket mode** (Workflow T). Given a ticket key or Jira URL, the skill reads the ticket's
+  saved Scope Analysis (`GET /ticket-items`, `ontologyData`) and implements the change from it: functional
+  nodes give the behaviour, architecture nodes the service, code nodes the exact files (`new` / `update` /
+  `existing` / `delete`), `crossOntologyTrace` which file implements which action. It shows a plan, works
+  in the existing repository and stack, edits only files in the scope (asking before any file outside it,
+  which Merge Validation would flag), writes tests for the scope's scenarios, and names the branch and
+  commits after the ticket. With no saved scope it offers to re-trigger Scope Analysis from Jira or to fall
+  back to Workflow A on the ticket text. Needs the Breeze API key (`CLAUDE.md` lists it as a REST consumer).
+- `skills/shared/analysis-modes.md`: the report / write contract and the layer-report format shared by the three
+  `analyze-*` skills.
+
+### Changed
+- `analyze-functional`, `analyze-design`, `analyze-architecture` now default to **report mode**: they analyse their
+  layer and return a layer report, writing nothing. Saving to the graph (and Jira write-back) needs **write mode** —
+  `--write`, or an explicit request to save. On a live system the graph should describe what is built; KG Sync updates
+  it after the merge.
+- `analyze-functional`: Step 2.5 layer report; description and triggers rewritten (the "impact of this change"
+  trigger belongs to `impact-analysis`). Citations use `Create_Master_Citation` (or `Call_Create_Citation_Functional_`
+  on older deployments) or inline `citations`, linked with `citation_ids` — it called `Call_Create_Citation_`, which
+  does not exist, and spelt the field two ways.
+- `analyze-design`: report mode does not hard-stop when no scenario exists yet (that is new work); Step 2.5 layer
+  report; fixed `Update_Functional_Node` → `Call_Update_Functional_Node_`; fixed resource links that pointed at the
+  removed `generate-design/` folder.
+- `analyze-architecture`: reads the architecture graph per layer with `Get_Architecture_Nodes_By_Label`
+  (`limit=100`, paged) instead of `Get_All_architecture_Graph`, which overflows on populated projects; `--jira` alone
+  no longer writes to Jira.
+- **Renamed** `generate-spec` → `generate-docs`: it documents the existing system (an FRD from the functional graph),
+  it does not write specs to build from. The name `generate-spec` now belongs to the new ticket skill above. Anyone
+  invoking `/breeze:generate-spec` for an FRD should use `/breeze:generate-docs`.
+- Routing rules and README: the new-feature flow is `generate-spec` → Scope Analysis → `generate-code <KEY>`;
+  greenfield document capture is `analyze-functional --write`.
+
+### Removed
+- `update-functional-graph`. It overlapped `analyze-functional --write` (requirements and documents → functional
+  graph) and the `generate-functional-from-*` / `update-functional-from-diff` skills (code). Its references now point
+  at `analyze-functional --write`, and `update-functional-from-diff` takes its rules from
+  `shared/functional-graph-rules.md`.
+- `deprecated-cluster-pipeline` (retired v1 pipeline, kept only to resume historical runs) and its references in
+  `CLAUDE.md`, the README, the skills tree document and `scripts/pre-init-check.sh`.
+
 ## [3.13.1] — 2026-11-16
 
 ### Fixed

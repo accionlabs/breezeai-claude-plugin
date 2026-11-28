@@ -202,13 +202,13 @@ For each changed file (grouped by classification):
 
 *Skip if `--backend-only` or no frontend files changed.*
 
-Process frontend UI files following `update-functional-graph` rules and
+Process frontend UI files following `../shared/functional-graph-rules.md` and
 `../shared/functional/core.md` + `../shared/functional/human-overlay.md`:
 
 #### 4a. Resolve Personas (REUSE FIRST)
 
 - Match to existing human personas from Phase 2 cache.
-- Apply persona resolution rules from `update-functional-graph/SKILL.md`:
+- Apply persona resolution rules from `../shared/functional-graph-rules.md`:
   named human role > generic human role. Never create System personas
   from UI code.
 - Forbidden persona names: Developer, Engineer, API, Service, etc.
@@ -273,7 +273,7 @@ on every create/update call.
 
 *Skip if `--ui-only` or no backend files changed.*
 
-Process backend files following `update-functional-graph` rules and
+Process backend files following `../shared/functional-graph-rules.md` and
 `../shared/functional/core.md` + `../shared/functional/system-overlay.md`:
 
 #### 5a. Resolve Personas (mechanical mapping)

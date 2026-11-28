@@ -1,17 +1,26 @@
 ---
 name: analyze-functional
 description: >
-  analyze the functional against the existing functional graph which can be access using breezeAi mcp tools.
-  Identifies coverage gaps, conflicts, dependencies, and impact.
-  Use when: "analyze this requirement", "is this covered", "impact
-  of this change", "break down this user story".
+  Analyze a requirement (Jira ticket, document, code or text) against the functional graph: persona matches,
+  existing scenarios that already cover it, conflicts, incomplete definitions and terminology mismatches.
+  Report mode (default) returns a functional-layer report and writes nothing. Write mode (`--write`, or an
+  explicit "add this to the functional graph") then builds Persona → Outcome → Scenario → Step → Action and
+  saves it with citations — for greenfield and design-first work. Use when: "analyze this requirement
+  (functional)", "is this covered", "break down this user story", "add this requirement to the functional
+  graph". For a development-ready ticket across every layer, use `/breeze:generate-spec`.
 ---
 
 ## Project
 
 This skill is project-bound — it needs a `projectUuid`. Resolve it per `CLAUDE.md` at the plugin root: a `--project <name|uuid>` flag, a bare UUID, or a natural-language project hint in the prompt → otherwise the `projectUuid` in `.breeze.json`. A per-invocation override applies to that invocation only and must NOT mutate `.breeze.json`. If no project resolves, list accessible projects via `Call_List_Project_` and ask the user to pick (or run `/breeze:project setup`). Announce the active project on the first response line: `Project: <name> (<uuid>)`. Auth handling on Breeze MCP 401s is also covered in `CLAUDE.md` (point the user at `/breeze:project auth`).
 
-# requirement-analysis:
+# Analyze Functional
+
+## Mode
+
+Follow [`../shared/analysis-modes.md`](../shared/analysis-modes.md). **Report mode is the default**: run Steps 1–2,
+then Step 2.5, and stop — no graph or Jira writes. **Write mode** (`--write`, or the user explicitly asks to save to
+the graph) continues with Steps 3–6.
 
 ## Instructions
 
@@ -74,9 +83,28 @@ If any issues were identified in Step 1, present them to the user and ask for cl
 - **Incomplete definitions**: Ask the user to provide the missing details for each flagged intent
 - **Terminology mismatches**: Suggest adopting the existing graph term and ask for confirmation, or let the user introduce a new term
 
-**Repeat this step**: after each round of clarification, re-check the updated requirement for remaining issues. Continue until all issues are resolved. Only then proceed to Step 3.
+**Repeat this step**: after each round of clarification, re-check the updated requirement for remaining issues. Continue until all issues are resolved. Only then proceed to Step 2.5.
 
-### Step 3: Generate Functional Graph
+When this skill runs inside `generate-spec`, skip the questions here: return them in the report's
+*Questions* section — `generate-spec` asks them once, for every layer together.
+
+### Step 2.5: Functional report (report mode ends here)
+
+Return the layer report from [`../shared/analysis-modes.md`](../shared/analysis-modes.md) with `<Layer>` =
+Functional:
+
+- **Coverage** — `existing` when scenarios already do this, `partial` when some do, `new` otherwise.
+- **Personas** — each actor matched to an existing persona, or flagged ambiguous / new (Step 1A).
+- **Reuse** — matching Scenarios, with the Steps / Actions (and their APIs) the new work can reuse; fetch them with
+  `Get_all_steps_actions_for_a_scenario_id`.
+- **New work** — the Outcomes / Scenarios that would have to be added or changed (names only; not built here).
+- **Conflicts**, **Gaps** (incomplete definitions, 1C), **Questions** — from Steps 1–2. Add terminology mismatches
+  (1D) under *Gaps* as `"<term>" → use "<graph term>"`.
+
+In report mode, stop here and offer write mode in one line ("Save this to the functional graph? Re-run with
+`--write`."). Write mode continues with Step 3.
+
+### Step 3: Generate Functional Graph (write mode)
 
 Using the clarified requirement, generate the functional graph following the hierarchy: **Persona → Outcome → Scenario → Step → Action**.
 
@@ -103,7 +131,7 @@ When building actions, apply the persona-aware rules from `../shared/functional-
 
 Present the complete functional graph in **tabular format** to the user and ask for confirmation.
 
-### Step 4: Prepare Citations
+### Step 4: Prepare Citations (write mode)
 
 After the user confirms the functional graph in Step 3, determine the citation strategy based on the input sources:
 
@@ -118,11 +146,15 @@ After the user confirms the functional graph in Step 3, determine the citation s
 **Choose one of two strategies:**
 
 **A. Same citation for all nodes** — When all nodes come from a single source (e.g., one Jira ticket, one document, one prompt):
-- Call `Call_Create_Citation_` MCP tool once with `projectUuid`, `name`, `reference`, `type`, and `inputText`.
-- Save the returned citation `id` — you will pass it as `citationIds: [<citationId>]` on every node in Step 5.
+- Create the source once with `Create_Master_Citation` (`project_uuid`, `type`, `name`, `reference`, `input_text`) —
+  an identical source is reused, never duplicated. On older Breeze deployments the tool is
+  `Call_Create_Citation_Functional_` with the same arguments.
+- Save the returned citation `id` — pass it as `citation_ids: [<citationId>]` on every node in Step 5.
+- If neither tool is available, use Strategy B's inline `citations` on every node instead: the node tool creates
+  or reuses the citation itself.
 
 **B. Different citations per node** — When nodes originate from multiple distinct sources (e.g., part from a Jira ticket, part from a document, part from code):
-- Do NOT call `Call_Create_Citation_` separately.
+- Do NOT create the citations separately.
 - Instead, for each node in Step 5, pass the `citations` array directly on the create/update call. Each citation object in the array follows this schema:
   ```json
   {
@@ -134,23 +166,23 @@ After the user confirms the functional graph in Step 3, determine the citation s
   ```
 - Populate the fields based on the citation type rules above. Each node gets its own `citations` array with the specific source(s) it came from.
 
-### Step 5: Save Functional Graph
+### Step 5: Save Functional Graph (write mode)
 
 Save all nodes using `Call_Create_Functional_Node_` MCP tool following the hierarchy order (Persona → Outcome → Scenario → Step → Action). Wait for each parent ID before creating children.
 
 **Attach citations to every node** based on the strategy chosen in Step 4:
-- **Strategy A (same citation):** pass `citationIds: [<citationId>]` on each `Call_Create_Functional_Node_` call.
+- **Strategy A (same citation):** pass `citation_ids: [<citationId>]` on each `Call_Create_Functional_Node_` call.
 - **Strategy B (different citations):** pass the `citations` array on each `Call_Create_Functional_Node_` call with the appropriate citation object(s) for that node's source.
 
 This applies to all node types — Persona, Outcome, Scenario, Step, and Action.
 
-If the user chose to update existing nodes (from conflict resolution in Step 2), use `Call_Update_Functional_Node_` MCP instead for those nodes — same citation rules apply (`citationsIds` for Strategy A, `citations` array for Strategy B).
+If the user chose to update existing nodes (from conflict resolution in Step 2), use `Call_Update_Functional_Node_` MCP instead for those nodes — same citation rules apply (`citation_ids` for Strategy A, `citations` array for Strategy B).
 
 Refer to `../shared/functional-graph-rules.md` for the data model and required fields.
 
 When creating actions, ensure descriptions follow the persona-aware rules from Step 3.
 
-### Step 6: Sync Analysis Back to Jira
+### Step 6: Sync Analysis Back to Jira (write mode)
 
 This step runs **only** if the original input in Step 1 was a Jira ticket link/key (input format A). For any other input source, skip Step 6 entirely.
 

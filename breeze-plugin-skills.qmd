@@ -30,15 +30,10 @@ breeze-plugin/
     │   └── SKILL.md                         ← Skill 4: Analyze Architecture
     ├── analyze-design/
     │   └── SKILL.md                         ← Skill 5: Analyze Design (Figma)
-    ├── deprecated-cluster-pipeline/
-    │   ├── SKILL.md                         ← (retired) v1 cluster pipeline — do not use
-    │   └── generate.py                      ← Three-pass pipeline script (kept for resume of historical runs)
     ├── generate-code/
     │   └── SKILL.md                         ← Skill 7: Generate Code & Tests
-    ├── generate-spec/
-    │   └── SKILL.md                         ← Skill 8: Generate Specification Document
-    ├── update-functional-graph/
-    │   └── SKILL.md                         ← Skill 9: Update Functional Graph
+    ├── generate-docs/
+    │   └── SKILL.md                         ← Skill 8: Generate Docs (functional requirements document)
     └── validate-functional-graph/
         └── SKILL.md                         ← Skill 10: Validate Functional Graph
 ```
@@ -50,7 +45,7 @@ breeze-plugin/
 | `.claude-plugin/plugin.json` | Name, version, description, author |
 | `.mcp.json` | breeze-mcp server command + env config |
 | `skills/*/SKILL.md` | Frontmatter (name, description, triggers) + full instruction prompt |
-| `skills/shared/functional-graph-rules.md` | Shared Persona/Outcome/Scenario/Step/Action rules (referenced by functional-analysis, update-functional-graph, validate-graph, code-graph-to-functional) |
+| `skills/shared/functional-graph-rules.md` | Shared Persona/Outcome/Scenario/Step/Action rules (referenced by analyze-functional, update-functional-from-diff, validate-functional-graph and the generate-functional-* skills) |
 | `skills/code-graph-to-functional/generate.py` | Three-pass LangGraph pipeline for code-to-functional generation |
 
 ---
@@ -125,8 +120,8 @@ Authentication note: MCP tool calls authenticate via Keycloak OAuth —
 Claude Code handles the sign-in automatically on the first MCP call
 and does **not** read `apiKey` from `.breeze.json`. The few skills
 that talk to non-MCP consumers (the ontology-generator CLI invoked
-by `onboard-repository`, the REST upsert path used by the retired
-`deprecated-cluster-pipeline`) prompt for the API key on-demand
+by `onboard-repository`, the ticket-scope read in `generate-code`
+ticket mode) prompt for the API key on-demand
 with the generation URL — so this init step never asks for it.
 
 ## Step 1 — Project Linking
@@ -203,9 +198,7 @@ doesn't have `apiKey` yet, prompt for it first:
 
 Save the pasted key to `.breeze.json` (no echo), then run the
 upload. (In practice this responsibility now lives in
-`/breeze:onboard-repository` and the retired
-`/breeze:deprecated-cluster-pipeline` — this section is kept for
-reference.)
+`/breeze:onboard-repository` — this section is kept for reference.)
 
 **Repository upload:**
 
@@ -935,8 +928,8 @@ these fields rather than hardcode URL literals.
 MCP tool calls authenticate via Keycloak OAuth — Claude Code performs
 the sign-in flow on the first MCP tool call and does **not** read
 `apiKey` from `.breeze.json`. The `apiKey` field is only populated
-when a skill that needs it (`onboard-repository`, the retired
-`deprecated-cluster-pipeline`) prompts the user. Pure MCP workflows
+when a skill that needs it (`onboard-repository`, `generate-code`
+ticket mode) prompts the user. Pure MCP workflows
 work with `projectUuid` alone.
 
 **URL resolution order** (every skill follows this when rendering a
@@ -950,8 +943,8 @@ Every skill MUST start with:
 1. Read `.breeze.json`
 2. If `projectUuid` is missing → tell user: "Run `/breeze:init` first."
 3. Extract `projectUuid` for MCP tool calls.
-4. If the skill also needs an `apiKey` (only `onboard-repository`
-   and the retired `deprecated-cluster-pipeline`), check `.breeze.json` —
+4. If the skill also needs an `apiKey` (`onboard-repository` and
+   `generate-code` ticket mode), check `.breeze.json` —
    if absent, prompt the user with the generation URL
    (`<uiBaseUrl>/mcp/generate/key`, resolved from `.breeze.json` →
    `breeze.config.json`), save it, and
@@ -1077,8 +1070,7 @@ project, the plugin loads automatically. No flag needed.
 
 **Note:** Each developer still runs `/breeze:init` once to create
 their personal `.breeze.json` (project UUID). The API key — needed
-only by `onboard-repository` and the retired
-`deprecated-cluster-pipeline` — is collected on-demand the first
+only by `onboard-repository` and `generate-code` ticket mode — is collected on-demand the first
 time those skills run. This file is gitignored either way.
 
 ---

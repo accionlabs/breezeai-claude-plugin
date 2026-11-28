@@ -101,10 +101,11 @@ for non-MCP consumers:
 - the REST `/functional-graph/v2/upsert` path used by
   `/breeze:generate-functional-from-ui` (its flow-structuring sub-agent POSTs
   with an `api-key:` header),
-- the retired `/breeze:deprecated-cluster-pipeline` (resume of historical runs).
+- `/breeze:generate-code` in **ticket mode** (reads a ticket's saved Scope Analysis from
+  `GET /ticket-items`).
 
 (Other functional-graph writers — `generate-functional-from-backend` and
-`update-functional-graph` — write via MCP tools and need no key.)
+`analyze-functional --write` — write via MCP tools and need no key.)
 
 These skills prompt for the key on-demand and point the user at
 `<uiBaseUrl>/mcp/generate/key`. MCP-only and manual-upload workflows never need
