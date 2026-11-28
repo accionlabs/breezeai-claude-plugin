@@ -149,10 +149,13 @@ default 24). Group the rest so the user can decide quickly (by language, or by n
 
 For one to a few repos, skip the table and just confirm the list.
 
-Unsupported languages (see `uvx --from git+https://github.com/accionlabs/breezeai-cog breezeai-cog
-capabilities`; today C#, Java, Python, TypeScript/JavaScript, VB) produce no code nodes. Flag repos whose
-main language is unsupported (Go, PHP, Ruby, C/C++, RPG, COBOL, …) as **unsupported** in the state file
-and tell the user now rather than after the sync.
+Unsupported languages produce no code nodes. The parser's own list is authoritative —
+`uvx --from git+https://github.com/accionlabs/breezeai-cog breezeai-cog capabilities` (its `languages` field).
+As of Nov 2026 it parses 15 programming languages — TypeScript/JavaScript, Python, Java, C#, VB.NET, PHP, Ruby,
+Go, Kotlin, Scala, Groovy, Apex, C, C++, CUDA — plus templates (HTML, JSP, Razor, Twig, Vue), schemas and IaC
+(GraphQL, Prisma, XSD, WSDL, Terraform/HCL) and docs/config. Flag repos whose main language is not on the list
+(Rust, Swift, Dart, Elixir, RPG, COBOL, …) as **unsupported** in the state file and tell the user now rather
+than after the sync. When in doubt, run `capabilities` rather than trusting this paragraph.
 
 ---
 

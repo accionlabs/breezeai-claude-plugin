@@ -58,6 +58,10 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 - Routing rules and README: the new-feature flow is `generate-spec` → Scope Analysis → `generate-code <KEY>`;
   greenfield document capture is `analyze-functional --write`.
 
+- `onboard-repository`: the supported-language list was a year old (C#, Java, Python, TS/JS, VB) and told the agent to
+  flag Go, PHP, Ruby and C/C++ repos as unsupported. It now lists the 15 languages the parser handles today and points
+  at `breezeai-cog capabilities` as the source of truth.
+
 ### Removed
 - `update-functional-graph`. It overlapped `analyze-functional --write` (requirements and documents → functional
   graph) and the `generate-functional-from-*` / `update-functional-from-diff` skills (code). Its references now point
