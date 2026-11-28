@@ -10,6 +10,18 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 
 ## [Unreleased]
 
+## [3.14.0] — 2026-11-28
+
+### Added
+- `generate-code`: **ticket mode** (Workflow T). Given a ticket key or Jira URL, the skill reads the ticket's
+  saved Scope Analysis (`GET /ticket-items`, `ontologyData`) and implements the change from it: functional
+  nodes give the behaviour, architecture nodes the service, code nodes the exact files (`new` / `update` /
+  `existing` / `delete`), `crossOntologyTrace` which file implements which action. It shows a plan, works
+  in the existing repository and stack, edits only files in the scope (asking before any file outside it,
+  which Merge Validation would flag), writes tests for the scope's scenarios, and names the branch and
+  commits after the ticket. With no saved scope it offers to re-trigger Scope Analysis from Jira or to fall
+  back to Workflow A on the ticket text. Needs the Breeze API key (`CLAUDE.md` lists it as a REST consumer).
+
 ## [3.13.1] — 2026-11-16
 
 ### Fixed
