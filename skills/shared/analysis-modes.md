@@ -43,3 +43,5 @@ Questions:    - <question for the product owner or architect>
   report, then (write mode) ask for the go-ahead to write.
 - When the layer is empty for the project (no design graph, no architecture graph), say so — "nothing found" is
   not "nothing affected".
+- A *Coverage: new* or an empty *Reuse* needs evidence of absence: name the places searched, and confirm with an exact
+  text listing, not only semantic search (see `../generate-spec/references/graph-search-playbook.md` §3).

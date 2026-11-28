@@ -43,29 +43,50 @@ requirement documents into the graph for a greenfield project, use `/breeze:anal
 
 ---
 
+## Step 0 — Know the project
+
+Run the readiness checks in [references/graph-search-playbook.md §1](references/graph-search-playbook.md) once:
+project context, repositories and their sync state, personas (human and System halves), and whether the design,
+architecture and data layers are populated. Classify the project as **greenfield**, **brownfield** or **mixed**.
+
+Say it in two lines at the top of the report, e.g. *"Brownfield: 4 repos (billing-api synced 3 days ago,
+web-portal not onboarded). No design graph."* Every later "not found" is read against this: an empty or unsynced
+layer gives **Can't tell**, never **Not found**.
+
 ## Step 1 — Take the input
 
 | Input | What to do |
 |---|---|
-| **Jira key or URL** (`PAY-482`, `…/browse/PAY-482`) | **Refinement mode.** Fetch the ticket with the Atlassian MCP (`getJiraIssue`): summary, description, acceptance criteria, issue type, status, labels, components, comments, linked issues, parent/epic. Keep the original description verbatim — it is preserved on write-back (Step 6). If the Atlassian MCP is not connected, ask the user to paste the ticket. |
+| **Jira key or URL** (`PAY-482`, `…/browse/PAY-482`) | **Refinement mode.** Fetch the ticket with the Atlassian MCP (`getJiraIssue`): summary, description, acceptance criteria, issue type, status, labels, components, comments, linked issues, parent/epic and child issues. Keep the original description verbatim — it is preserved on write-back (Step 6). If the Atlassian MCP is not connected, ask the user to paste the ticket. |
 | **Text, a pasted spec, or a document** | **Drafting mode.** Use it as the requirement. For a document already uploaded to the project, use `Documents` to read the relevant section. |
 | **Images, Figma, screenshots** | Run `/breeze:visual-to-text` first, then pass its stories here. Say so and stop. |
 
-When the requirement is large (a BRD section, an epic), list the distinct capabilities it contains and agree
-with the user which one(s) to engineer in this run — one ticket per independently shippable capability.
+**Issue type.** Take it from the ticket, or ask in drafting mode: **Story** (user-facing behaviour), **Task**
+(technical work, usually the `System` persona or none), **Bug** (behaviour differs from what is expected),
+**Epic** (several shippable capabilities) or **Spike** (a question to answer). The type picks the template variant
+in Step 6.
+
+**Size.** When the requirement holds several independently shippable capabilities, list them and agree which to
+spec in this run. For an Epic, the output is the epic plus one child ticket per capability.
 
 ## Step 2 — Understand the requirement
 
 Extract, in plain language:
 
-- **Actors** — every role mentioned ("customer", "admin", "the system", another system).
-- **Intents** — what each actor must be able to do or what must happen.
+- **Capabilities** — the distinct things that must become possible or happen. Each one gets a presence verdict in
+  Step 3; keep them small enough to judge ("partial refund of a card payment", not "refunds").
+- **Actors** — every role mentioned ("customer", "admin", "the system", another system), and the platform (web
+  portal, admin app, mobile, API) where it applies.
 - **Business rules** — limits, validations, formulas, states, permissions, timings.
 - **Data** — the entities and fields it reads or changes.
 - **Non-functional needs** — performance, security, audit, accessibility, localisation.
+- **For a Bug** — the expected behaviour, the observed behaviour, and where it happens.
 - **Unclear points** — anything a developer would have to guess.
 
 ## Step 3 — Ground it in the system
+
+Follow [references/graph-search-playbook.md](references/graph-search-playbook.md) throughout: search in the graph's
+words, confirm every absence with an exact text search, follow the two halves of a feature, and cite evidence.
 
 Run the per-layer analysis skills in **report mode** (they write nothing — see
 [`../shared/analysis-modes.md`](../shared/analysis-modes.md)), plus the code and data checks, and collect one layer
@@ -79,66 +100,90 @@ report from each:
 | Code | impact-analysis Step 2.3 (code graph deep-dive) | [`../impact-analysis/SKILL.md`](../impact-analysis/SKILL.md) |
 | Data | impact-analysis Step 2.4 (data layer, schema side) | [`../impact-analysis/SKILL.md`](../impact-analysis/SKILL.md) |
 
-- Pass every layer the same requirement statement from Step 2, and the ticket key when there is one.
+- Give every layer the capability list and actors from Step 2, the platform, and the ticket key when there is one.
 - Run the layers in parallel when sub-agents are available (one per layer); otherwise one after another. Each returns
   only its layer report — not its working notes.
 - The layer skills do **not** ask their own clarification questions here; they return them under *Questions*, and
   this skill asks them once, together, in Step 5.
-- A layer with no graph for this project (no design graph, no architecture graph, no code onboarded) reports that —
-  "nothing found" is not "nothing affected".
 - Never run a layer skill in write mode from this skill.
+
+Then build the **feature presence matrix**: one row per capability, with the verdict from the playbook §5
+(*Exists*, *Partly exists*, *In code, not documented*, *Documented, not built*, *Not found*, *Can't tell*) and its
+evidence. Before any *Not found*, run the playbook §3 exact searches yourself if no layer report shows them.
+
+**For a Bug,** locate the behaviour instead: the Scenario and Actions that describe the expected behaviour, and the
+code that implements them (route → handler → service, via the `HAS_API` url and code citations). The difference
+between what the graph says and what the code does is often the bug.
 
 ## Step 4 — Report
 
-Merge the five layer reports into one, de-duplicating items that two layers found, and show it in this order:
+Merge the layer reports and the matrix into one report. De-duplicate items that two layers found. Show it in this
+order:
 
 ```
-Requirement: <one sentence>
+Project: <greenfield | brownfield | mixed> — <empty / stale layers>
+Requirement: <one sentence>            Type: <Story | Task | Bug | Epic | Spike>
+
+What exists today
+  Capability                          Verdict                   Evidence
+  <capability>                        Exists                    Scenario "<name>"; POST /refunds; RefundService.issue()
+  <capability>                        Partly exists             UI half only: Scenario "<name>" (Customer); no System scenario
+  <capability>                        In code, not documented   billing-api: ReminderJob.run(); no functional node
+  <capability>                        Documented, not built     Scenario "<name>"; searched code in billing-api, web-portal
+  <capability>                        Not found                 searched: <places>
+  <capability>                        Can't tell                web-portal not onboarded
 
 Who needs this
-  <Persona>        NEW | IMPACTED     <why, one line>
+  <Persona> (<platform>)   NEW | IMPACTED     <why, one line>
 
-Already in place — reuse
-  Functional   <scenario / actions that already do part of this>
-  Design       <pages / components>
-  Architecture <services / queues / stores>
-  Data         <tables / indexes / collections>
-  Code         <functions / classes / files>
+Reuse — already built
+  Functional / Design / Architecture / Data / Code   <named nodes>
 
-Missing — new work
-  <layer>      <what has to be built>
+New work
+  <layer>      <what has to be built or changed>
 
 Conflicts
-  <requirement says X> vs <graph: scenario/action says Y>
+  <requirement says X> vs <graph node "<name>" says Y>
 
 Terminology
   "<term in requirement>" → use "<graph term>"
 
 Dependencies & risks
-  <other teams, services, data migrations, contracts, feature flags>
+  <other teams, services, contracts, data migrations, feature flags>
 
 Questions for the product owner
-  1. …
+  Blocking:      1. …
+  Nice to know:  2. …
 ```
 
-Every "reuse", "conflict" and "dependency" line names the graph node it came from. Keep the report about the
-requirement — no implementation design.
+Every line names the graph node, route, path or table it came from, and every *Not found* names the places searched.
+Keep the report about the requirement — no implementation design.
 
 ## Step 5 — Refine with the analyst
 
-Walk the analyst through the conflicts and questions one by one. For each: keep, change or drop the
-requirement; record the answer. Offer the graph term for each terminology mismatch. Re-run the relevant part of
-Step 3 when an answer changes the scope (a new persona, a new data entity).
+Walk the analyst through the conflicts and **blocking** questions first, then the rest. For each: keep, change or
+drop the requirement, and record the answer. Offer the graph term for each terminology mismatch. Point out what the
+presence matrix changes:
 
-Repeat until there are **no open conflicts** and every remaining question is either answered or explicitly
-accepted as out of scope. Questions the analyst cannot answer now stay in the ticket under *Open questions*,
-and the ticket is marked not ready (Step 6).
+- **Exists** — maybe no ticket is needed, or the ticket is only the difference.
+- **Partly exists** — the ticket covers the missing half or persona only.
+- **Documented, not built** — confirm the behaviour is still wanted.
+- **In code, not documented** — the ticket must keep that behaviour working, so name it under *Existing behaviour*.
+
+Re-run the relevant part of Step 3 when an answer changes the scope (a new persona, platform or data entity).
+
+Repeat until there are **no open conflicts** and no blocking question is left. Questions the analyst cannot answer
+now stay in the ticket under *Open questions*, and the ticket is marked not ready (Step 6).
 
 ## Step 6 — Write the ideal ticket
 
-Write the ticket description using [references/ticket-template.md](references/ticket-template.md) exactly —
-the section order and headings are what downstream agents look for. One ticket per independently shippable
-capability; when the requirement splits, draft each and show how they relate (blocks / relates to).
+Write the description with [references/ticket-template.md](references/ticket-template.md), using the variant for
+the issue type. The section order and headings are what downstream agents look for. One ticket per independently
+shippable capability. When the requirement splits, draft each one and show how they relate (blocks / relates to;
+child of the epic).
+
+Check the **Definition of Ready** (template §Ready) and show the result with the draft. A ticket that fails it is
+still written, with the gaps listed. It is not presented as ready.
 
 Show the drafted ticket(s) in full and ask what to do with them:
 
@@ -159,3 +204,5 @@ Tell the analyst what happens next:
   which saves the ticket's scope and posts its impact report on the ticket.
 - When the ticket is ready, a developer runs **`/breeze:generate-code <KEY>`**, which builds from that scope.
 - Questions left open are listed on the ticket; the ticket should not move to "Ready" until they are answered.
+- Capabilities marked *In code, not documented* are gaps in the graph; mention them so whoever owns the graph can
+  regenerate that area.

@@ -20,6 +20,12 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
   terminology, dependencies, open questions); works through them with the analyst; then writes the ticket in a fixed
   template (`references/ticket-template.md`) that Scope Analysis and `/breeze:generate-code <KEY>` consume. Jira
   writes only on explicit confirmation, with the original description kept verbatim. It never writes to the graph.
+  It starts by checking what the project's graph holds (repos and sync state, persona halves, empty layers) and
+  builds a **feature presence matrix**: every capability gets a verdict (exists, partly exists, in code but not
+  documented, documented but not built, not found, can't tell) with evidence or the places searched. A search
+  playbook (`references/graph-search-playbook.md`) covers exact-text confirmation of absence, the human/System halves
+  joined on the API url, cross-repo limits of the call graph, platforms and persona aliases. The template has
+  variants for Story, Task, Bug, Epic and Spike, and a Definition of Ready checklist.
 - `generate-code`: **ticket mode** (Workflow T). Given a ticket key or Jira URL, the skill reads the ticket's
   saved Scope Analysis (`GET /ticket-items`, `ontologyData`) and implements the change from it: functional
   nodes give the behaviour, architecture nodes the service, code nodes the exact files (`new` / `update` /
