@@ -399,4 +399,4 @@ When context budget hits ~75%, flush the current checkpoint and stop. Resume wit
 
 - `/breeze:generate-functional-from-ui` — the frontend half (User-persona pass)
 - `/breeze:validate-functional-graph` — quality checks after generation
-- `/breeze:generate-spec` — export the graph as a spec doc
+- `/breeze:generate-docs` — export the graph as a spec doc

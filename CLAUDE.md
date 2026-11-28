@@ -105,7 +105,7 @@ for non-MCP consumers:
   `GET /ticket-items`).
 
 (Other functional-graph writers — `generate-functional-from-backend` and
-`update-functional-graph` — write via MCP tools and need no key.)
+`analyze-functional --write` — write via MCP tools and need no key.)
 
 These skills prompt for the key on-demand and point the user at
 `<uiBaseUrl>/mcp/generate/key`. MCP-only and manual-upload workflows never need

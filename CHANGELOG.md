@@ -13,7 +13,7 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 ## [3.14.0] — 2026-11-28
 
 ### Added
-- `story-engineering` (new skill): helps analysts and product owners turn a requirement into an accurate,
+- `generate-spec` (new skill): helps analysts and product owners turn a requirement into an accurate,
   development-ready ticket, grounded in the actual system. Refines an existing Jira ticket (key or URL) or drafts from
   text / a document; runs `analyze-functional`, `analyze-design` and `analyze-architecture` in report mode plus the
   code and data checks from `impact-analysis`, and merges them into one report (personas, reuse, gaps, conflicts,
@@ -46,10 +46,17 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 - `analyze-architecture`: reads the architecture graph per layer with `Get_Architecture_Nodes_By_Label`
   (`limit=100`, paged) instead of `Get_All_architecture_Graph`, which overflows on populated projects; `--jira` alone
   no longer writes to Jira.
-- Routing rules and README: the new-feature flow is `story-engineering` → Scope Analysis → `generate-code <KEY>`;
+- **Renamed** `generate-spec` → `generate-docs`: it documents the existing system (an FRD from the functional graph),
+  it does not write specs to build from. The name `generate-spec` now belongs to the new ticket skill above. Anyone
+  invoking `/breeze:generate-spec` for an FRD should use `/breeze:generate-docs`.
+- Routing rules and README: the new-feature flow is `generate-spec` → Scope Analysis → `generate-code <KEY>`;
   greenfield document capture is `analyze-functional --write`.
 
 ### Removed
+- `update-functional-graph`. It overlapped `analyze-functional --write` (requirements and documents → functional
+  graph) and the `generate-functional-from-*` / `update-functional-from-diff` skills (code). Its references now point
+  at `analyze-functional --write`, and `update-functional-from-diff` takes its rules from
+  `shared/functional-graph-rules.md`.
 - `deprecated-cluster-pipeline` (retired v1 pipeline, kept only to resume historical runs) and its references in
   `CLAUDE.md`, the README, the skills tree document and `scripts/pre-init-check.sh`.
 

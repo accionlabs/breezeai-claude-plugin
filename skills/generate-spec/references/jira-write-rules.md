@@ -1,6 +1,6 @@
 # Jira write rules
 
-How `story-engineering` writes to Jira in Step 6. Follow these exactly.
+How `generate-spec` writes to Jira in Step 6. Follow these exactly.
 
 ## Confirmation gate
 

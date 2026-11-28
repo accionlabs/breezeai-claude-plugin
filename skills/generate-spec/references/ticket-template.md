@@ -1,6 +1,6 @@
 # Ticket template
 
-The description `story-engineering` writes. Keep the headings and their order: the Scope Analysis agent and
+The description `generate-spec` writes. Keep the headings and their order: the Scope Analysis agent and
 `/breeze:generate-code <KEY>` read this structure, and reviewers learn to scan it.
 
 Rules for the content:
@@ -64,5 +64,5 @@ As a <Persona>, I want <capability>, so that <outcome>.
 
 ## Sources
 - <Jira / document / Figma / Confluence reference> 
-- Reviewed with Breeze Story Engineering on <date> against project <project name>
+- Reviewed with Breeze generate-spec on <date> against project <project name>
 ```

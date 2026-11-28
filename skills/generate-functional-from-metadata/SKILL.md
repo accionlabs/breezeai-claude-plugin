@@ -307,4 +307,4 @@ count in `applications.json` under `journeyMap`.
 
 ## See also
 - `/breeze:validate-functional-graph` — post-generation quality checks
-- `/breeze:generate-spec` — export the graph as a spec doc
+- `/breeze:generate-docs` — export the graph as a spec doc

@@ -7,7 +7,7 @@ description: >
   explicit "add this to the functional graph") then builds Persona → Outcome → Scenario → Step → Action and
   saves it with citations — for greenfield and design-first work. Use when: "analyze this requirement
   (functional)", "is this covered", "break down this user story", "add this requirement to the functional
-  graph". For a development-ready ticket across every layer, use `/breeze:story-engineering`.
+  graph". For a development-ready ticket across every layer, use `/breeze:generate-spec`.
 ---
 
 ## Project
@@ -85,8 +85,8 @@ If any issues were identified in Step 1, present them to the user and ask for cl
 
 **Repeat this step**: after each round of clarification, re-check the updated requirement for remaining issues. Continue until all issues are resolved. Only then proceed to Step 2.5.
 
-When this skill runs inside `story-engineering`, skip the questions here: return them in the report's
-*Questions* section — `story-engineering` asks them once, for every layer together.
+When this skill runs inside `generate-spec`, skip the questions here: return them in the report's
+*Questions* section — `generate-spec` asks them once, for every layer together.
 
 ### Step 2.5: Functional report (report mode ends here)
 

@@ -32,10 +32,8 @@ breeze-plugin/
     │   └── SKILL.md                         ← Skill 5: Analyze Design (Figma)
     ├── generate-code/
     │   └── SKILL.md                         ← Skill 7: Generate Code & Tests
-    ├── generate-spec/
-    │   └── SKILL.md                         ← Skill 8: Generate Specification Document
-    ├── update-functional-graph/
-    │   └── SKILL.md                         ← Skill 9: Update Functional Graph
+    ├── generate-docs/
+    │   └── SKILL.md                         ← Skill 8: Generate Docs (functional requirements document)
     └── validate-functional-graph/
         └── SKILL.md                         ← Skill 10: Validate Functional Graph
 ```
@@ -47,7 +45,7 @@ breeze-plugin/
 | `.claude-plugin/plugin.json` | Name, version, description, author |
 | `.mcp.json` | breeze-mcp server command + env config |
 | `skills/*/SKILL.md` | Frontmatter (name, description, triggers) + full instruction prompt |
-| `skills/shared/functional-graph-rules.md` | Shared Persona/Outcome/Scenario/Step/Action rules (referenced by functional-analysis, update-functional-graph, validate-graph, code-graph-to-functional) |
+| `skills/shared/functional-graph-rules.md` | Shared Persona/Outcome/Scenario/Step/Action rules (referenced by analyze-functional, update-functional-from-diff, validate-functional-graph and the generate-functional-* skills) |
 | `skills/code-graph-to-functional/generate.py` | Three-pass LangGraph pipeline for code-to-functional generation |
 
 ---

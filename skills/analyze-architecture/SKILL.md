@@ -175,7 +175,7 @@ Loop on this step until the user confirms the proposed changes.
 (`<Layer>` = Architecture): *Coverage*; *Reuse* (existing services, gateways, queues, stores — 4b); *New work*
 (new or changed 8-layer nodes — the proposed changes above, not committed); *Conflicts* and *Gaps* (4d: boundary
 violations, missing infrastructure, unanchored components); *Dependencies* (other services, data stores, external
-systems the change relies on); *Questions*. When this skill runs inside `story-engineering`, return the scenario-anchor
+systems the change relies on); *Questions*. When this skill runs inside `generate-spec`, return the scenario-anchor
 and metadata questions in *Questions* instead of looping here. Then offer write mode in one line ("Commit these nodes
 to the architecture graph? Re-run with `--write`.").
 

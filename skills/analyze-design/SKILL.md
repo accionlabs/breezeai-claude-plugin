@@ -298,7 +298,7 @@ continue to Step 2.5.
 
 > _"No functional graph scenarios found matching your requirement. The
 > functional graph must exist before design generation can proceed. Please use
-> `/breeze:update-functional-graph` to create the functional graph first, then
+> `/breeze:analyze-functional --write` to create the functional graph first, then
 > re-run `/breeze:analyze-design`."_
 
 **Stop here.**

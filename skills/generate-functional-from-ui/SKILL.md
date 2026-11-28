@@ -535,4 +535,4 @@ Recommend the user resume with:
 
 - `/breeze:generate-functional-from-backend` — System / External System persona pass
 - `/breeze:validate-functional-graph` — post-generation quality checks
-- `/breeze:generate-spec` — export the graph as a spec document
+- `/breeze:generate-docs` — export the graph as a spec document

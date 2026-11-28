@@ -1,7 +1,7 @@
 # Analysis skills — report mode and write mode
 
 Shared contract for the per-layer analysis skills: `analyze-functional`, `analyze-design` and
-`analyze-architecture`. `story-engineering` runs all three in report mode and merges their reports.
+`analyze-architecture`. `generate-spec` runs all three in report mode and merges their reports.
 
 ## Modes
 
@@ -21,7 +21,7 @@ after the merge instead. Write mode is for greenfield and design-first work, whe
 
 ## Layer report format
 
-Every analysis skill ends report mode with this block, so `story-engineering` can merge them and a person can
+Every analysis skill ends report mode with this block, so `generate-spec` can merge them and a person can
 read any one alone. Name the graph node behind every line; write "None" rather than dropping a section.
 
 ```

@@ -101,7 +101,7 @@ Then **restart Claude Code** again so the updated skills/hooks/MCP definitions a
 |-------|---------|-------------|
 | **Search** | `/breeze:search <query>` | Smart-search across functional, design, code, and architecture graphs — routes to one graph, a subset, or all based on query intent. Default entry point for any question about the project. |
 | **Impact Analysis** | `/breeze:impact-analysis [--detailed] <prompt>` | Structured cross-layer impact analysis (functional → design → code → architecture). Summary by default; `--detailed` emits a full document with Mermaid request-path / async-tail diagrams, per-ontology marker tables, a structured risk taxonomy, a QA test plan, schema-side (DDL) impact with a 🔴/🟡/🟢 verdict, and deploy-coordination notes. Accepts `--project <name\|uuid>`. |
-| **Story Engineering** | `/breeze:story-engineering [TICKET-KEY \| requirement]` | Turn a requirement into an accurate, development-ready ticket, grounded in the actual system. Refines an existing Jira ticket or drafts a new one: checks it against every graph (functional, design, architecture, data, code), reports personas, reuse, gaps, conflicts, dependencies and open questions, then writes the ticket in the structure Scope Analysis and `/breeze:generate-code <KEY>` consume. Writes to Jira only on approval; never writes to the graph. |
+| **Generate Spec** | `/breeze:generate-spec [TICKET-KEY \| requirement]` | Turn a requirement into an accurate, development-ready ticket, grounded in the actual system. Refines an existing Jira ticket or drafts a new one: checks it against every graph (functional, design, architecture, data, code), reports personas, reuse, gaps, conflicts, dependencies and open questions, then writes the ticket in the structure Scope Analysis and `/breeze:generate-code <KEY>` consume. Writes to Jira only on approval; never writes to the graph. |
 | **Analyze Functional** | `/breeze:analyze-functional [--write]` | Functional layer: checks a requirement against the functional graph — persona matches, existing coverage, conflicts, incomplete definitions, terminology. **Report only by default**; `--write` saves the requirement as Persona → Action nodes (greenfield / design-first). |
 | **Analyze Architecture** | `/breeze:analyze-architecture [--write] [--jira <url>]` | Architecture layer: maps a requirement to the 8 layers, code impact, reuse, gaps, scenario anchors. **Report only by default**; `--write` commits the 8-layer nodes and, with `--jira`, posts the report as a comment. |
 | **Generate Architecture** | `/breeze:generate-architecture [spec-doc] [--iac <tf-path>]` | Generate the **full** 8-layer architecture ontology from an architecture spec document (PDF/markdown/image/diagram). Maps every component to exactly one layer, dedups against the existing graph, and commits via `Create/Update_Architecture_Node`. Grounding modes: **doc-only** or **code-grounded** (verifies claims and attaches `code_ontology_id` when repos are onboarded). Optional **`--iac <terraform-path>`** parses HCL directly to derive the deployed topology (services, gateways, queues, data stores, infra) — the code graph can't index Terraform, so this is a filesystem read. |
@@ -129,10 +129,9 @@ Both new skills resolve their target repo in this order: explicit path arg → `
 
 | Skill | Command | Description |
 |-------|---------|-------------|
-| **Update Functional Graph** | `/breeze:update-functional-graph` | Create or update functional-graph nodes from code, documents, or Figma designs |
 | **Validate Functional Graph** | `/breeze:validate-functional-graph` | Validate the functional graph against source documents — coverage, duplicates, persona quality, citation traceability |
 | **Generate Code** | `/breeze:generate-code [TICKET-KEY \| feature \| ui \| backend \| fullstack] [persona]` | Generate code and tests from the functional + code graphs. **Ticket mode**: pass a Jira key and it implements the ticket's saved Scope Analysis in the existing codebase, changing only the files in scope. **Selective** (single scenario/feature) or **full-app**: pick the persona — a **System** persona generates a **backend**, any non-System (human) persona generates the **user-facing UI**, and a mixed selection generates **fullstack**. Confirms the tech stack first, then for full builds runs orchestration mode — scaffold a shared foundation once and fan out one module-builder sub-agent per feature domain (`breeze:app-ui-module-agent` / `breeze:app-backend-module-agent`) with action-level coverage, then integrate + build + smoke-test + QA. |
-| **Generate Spec** | `/breeze:generate-spec` | Generate functional specification documents from the functional graph |
+| **Generate Docs** | `/breeze:generate-docs` | Document the system from the functional graph: a functional requirements document (FRD) grouped by persona, with citations — Markdown, HTML, Word or PDF |
 
 ### Recommended pipelines
 
@@ -149,7 +148,7 @@ First-time onboarding of a brownfield project (any size — one repo to hundreds
     P6 /breeze:generate-architecture       # in parallel, any time after P2
     P7 generate-page-registry → generate-component-registry → generate-design-from-ui → validate-design-graph · G7
     P8 .breeze/report.md                   # every phase, counts, join findings, all auto-decisions
-  /breeze:generate-spec
+  /breeze:generate-docs
 
 Running the steps by hand works too — follow the same order.
 
@@ -163,7 +162,7 @@ Greenfield project (no code yet):
   /breeze:analyze-functional --write  # capture requirement documents in the functional graph
 
 Adding a new requirement to an existing project:
-  /breeze:story-engineering <KEY>   # refine the ticket against every layer (report-only analyses)
+  /breeze:generate-spec <KEY>   # refine the ticket against every layer (report-only analyses)
   # Scope Analysis saves the ticket's scope when the ticket is updated
   /breeze:generate-code <KEY>       # build inside that scope; KG Sync updates the graph after the merge
 

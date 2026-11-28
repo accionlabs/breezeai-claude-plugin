@@ -419,7 +419,7 @@ For each page/feature group, determine the design graph operations:
 2. If no matching Scenario exists, STOP for this page and tell the
    user: *"No functional Scenario found for <page>. Run
    `/breeze:update-ontology-from-diff` or
-   `/breeze:update-functional-graph` first."*
+   `/breeze:analyze-functional --write` first."*
 3. Build the design hierarchy, applying `APP_SUFFIX` to every name
    before writing:
 
