@@ -13,6 +13,13 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 ## [3.14.0] — 2026-11-28
 
 ### Added
+- `story-engineering` (new skill): helps analysts turn a requirement into an accurate, development-ready ticket,
+  grounded in the actual system. Refines an existing Jira ticket (key or URL) or drafts from text / a document;
+  runs the impact-analysis discovery across the functional, design, architecture, data and code graphs; reports
+  personas (new / impacted), what to reuse, gaps, conflicts, terminology, dependencies and open questions; works
+  through them with the analyst; then writes the ticket in a fixed template (`references/ticket-template.md`)
+  that Scope Analysis and `/breeze:generate-code <KEY>` consume. Jira writes only on explicit confirmation, with
+  the original description kept verbatim (`references/jira-write-rules.md`). It never writes to the Breeze graph.
 - `generate-code`: **ticket mode** (Workflow T). Given a ticket key or Jira URL, the skill reads the ticket's
   saved Scope Analysis (`GET /ticket-items`, `ontologyData`) and implements the change from it: functional
   nodes give the behaviour, architecture nodes the service, code nodes the exact files (`new` / `update` /
@@ -21,6 +28,13 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
   which Merge Validation would flag), writes tests for the scope's scenarios, and names the branch and
   commits after the ticket. With no saved scope it offers to re-trigger Scope Analysis from Jira or to fall
   back to Workflow A on the ticket text. Needs the Breeze API key (`CLAUDE.md` lists it as a REST consumer).
+
+### Removed
+- `analyze-functional`. It checked a requirement against the functional graph only, wrote the requirement into the
+  graph as if it were built, appended an analysis block to the Jira description, and called a citation tool that
+  does not exist (`Call_Create_Citation_`). Use `story-engineering` to refine requirements into tickets, and
+  `update-functional-graph` to capture requirement documents in the graph (greenfield). Routing rules, README and
+  the skills that pointed at it now point at those two.
 
 ## [3.13.1] — 2026-11-16
 

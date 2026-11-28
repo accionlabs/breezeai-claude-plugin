@@ -24,8 +24,8 @@ breeze-plugin/
     │   └── SKILL.md                         ← Skill 1: Setup Breeze Project
     ├── search/
     │   └── SKILL.md                         ← Skill 2: Search Graph
-    ├── analyze-functional/
-    │   └── SKILL.md                         ← Skill 3: Analyze Functional Requirements
+    ├── story-engineering/
+    │   └── SKILL.md                         ← Skill 3: Story Engineering (development-ready tickets)
     ├── analyze-architecture/
     │   └── SKILL.md                         ← Skill 4: Analyze Architecture
     ├── analyze-design/

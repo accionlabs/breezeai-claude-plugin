@@ -206,7 +206,7 @@ Record results in the plan; stop only on hard failures.
   be derived from ORM mappings or missing); unsupported languages; pipelines/IaC not in any repo.
 - **Documents (optional, P1b):** if the user has specs, BRDs or runbooks, upload them with
   `Upload_Document` and poll `Get_Document_Status` until indexed; record them in the plan so
-  `analyze-functional` and `impact-analysis` can use them.
+  `story-engineering` and `impact-analysis` can use them.
 
 ## P1 — Code graph
 

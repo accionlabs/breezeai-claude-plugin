@@ -397,7 +397,7 @@ Requires AWS Bedrock access with:
 
 After generation completes, consider running:
 - `/breeze:validate-functional-graph` — check for duplicates, gaps, quality issues
-- `/breeze:analyze-functional` — analyze specific requirements against the generated graph
+- `/breeze:story-engineering` — refine requirements into development-ready tickets against the generated graph
 - `/breeze:generate-spec` — generate a functional specification document from the graph
 
 ---

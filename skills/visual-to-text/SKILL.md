@@ -153,8 +153,9 @@ If the user confirms, save the user stories to a `.md` file using the Write tool
 
 After saving, ask the user:
 
-> **Would you like to generate a functional graph from these user stories?**
-> I can use the `/analyze-functional` skill to create a structured functional graph based on the user stories above.
+> **What next for these user stories?**
+> - `/breeze:story-engineering` — check them against the real system and turn them into development-ready tickets.
+> - `/breeze:update-functional-graph` — capture them in the functional graph (greenfield projects).
 
 ## Output Format
 

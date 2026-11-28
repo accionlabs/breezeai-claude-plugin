@@ -320,5 +320,5 @@ and where the state and log live. Then:
 ## What this skill does NOT do
 
 - Functional, design or architecture graphs (see `/breeze:onboard-project`).
-- Documents (use `/breeze:analyze-functional` or `/breeze:visual-to-text`).
+- Documents (use `/breeze:update-functional-graph` or `/breeze:visual-to-text`).
 - Store git tokens anywhere except the Breeze repo record the user asked to create.

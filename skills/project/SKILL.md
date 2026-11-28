@@ -245,7 +245,7 @@ Full workspace bootstrap. Performs auth → link/create → ontology check → s
 in one flow. This is the canonical home for first-time workspace bootstrap. It
 links the project and reports readiness — it does **not** upload repos
 or documents (use `/breeze:onboard-repository` for code, and
-`/breeze:analyze-functional` / `/breeze:visual-to-text` for documents and
+`/breeze:update-functional-graph` / `/breeze:visual-to-text` for documents and
 designs).
 
 1. **Auth check.** Run the steps in Mode: auth. If auth fails permanently, stop.
@@ -324,7 +324,7 @@ designs).
 
        Greenfield (designs / docs, no code yet):
        - /breeze:visual-to-text                      Figma / PDF / images → user stories
-       - /breeze:analyze-functional                  ingest requirement documents
+       - /breeze:update-functional-graph             capture requirement documents
 
        Already populated:
        - /breeze:search <question>                   explore the graph

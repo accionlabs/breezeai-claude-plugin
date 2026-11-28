@@ -102,7 +102,7 @@ Then **restart Claude Code** again so the updated skills/hooks/MCP definitions a
 |-------|---------|-------------|
 | **Search** | `/breeze:search <query>` | Smart-search across functional, design, code, and architecture graphs — routes to one graph, a subset, or all based on query intent. Default entry point for any question about the project. |
 | **Impact Analysis** | `/breeze:impact-analysis [--detailed] <prompt>` | Structured cross-layer impact analysis (functional → design → code → architecture). Summary by default; `--detailed` emits a full document with Mermaid request-path / async-tail diagrams, per-ontology marker tables, a structured risk taxonomy, a QA test plan, schema-side (DDL) impact with a 🔴/🟡/🟢 verdict, and deploy-coordination notes. Accepts `--project <name\|uuid>`. |
-| **Analyze Functional** | `/breeze:analyze-functional` | Analyze a requirement against the existing functional graph — coverage gaps, conflicts, dependencies, impact |
+| **Story Engineering** | `/breeze:story-engineering [TICKET-KEY \| requirement]` | Turn a requirement into an accurate, development-ready ticket, grounded in the actual system. Refines an existing Jira ticket or drafts a new one: checks it against every graph (functional, design, architecture, data, code), reports personas, reuse, gaps, conflicts, dependencies and open questions, then writes the ticket in the structure Scope Analysis and `/breeze:generate-code <KEY>` consume. Writes to Jira only on approval; never writes to the graph. |
 | **Analyze Architecture** | `/breeze:analyze-architecture` | Analyze a requirement against the architecture graph — impacted layers and components across 8 architecture layers |
 | **Generate Architecture** | `/breeze:generate-architecture [spec-doc] [--iac <tf-path>]` | Generate the **full** 8-layer architecture ontology from an architecture spec document (PDF/markdown/image/diagram). Maps every component to exactly one layer, dedups against the existing graph, and commits via `Create/Update_Architecture_Node`. Grounding modes: **doc-only** or **code-grounded** (verifies claims and attaches `code_ontology_id` when repos are onboarded). Optional **`--iac <terraform-path>`** parses HCL directly to derive the deployed topology (services, gateways, queues, data stores, infra) — the code graph can't index Terraform, so this is a filesystem read. |
 | **Analyze Design** | `/breeze:analyze-design <Figma URL>` | Analyze UI/UX designs from Figma frames — functional summary, components, mapping to the functional graph, gap flags |
@@ -161,11 +161,11 @@ it in `plan.json` → `gates` for review. Git tokens are never pasted into chat:
 Greenfield project (no code yet):
   /breeze:project setup
   /breeze:visual-to-text           # Figma / PDF / images → user stories
-  /breeze:analyze-functional       # also ingests requirement documents
+  /breeze:update-functional-graph  # capture requirement documents in the functional graph
 
 Adding a new requirement to an existing project:
   /breeze:impact-analysis          # cross-layer blast radius first
-  /breeze:analyze-functional
+  /breeze:story-engineering        # refine the ticket against the real system
   /breeze:analyze-architecture
   /breeze:update-functional-graph
   /breeze:generate-code
