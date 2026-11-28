@@ -39,7 +39,6 @@ fi
 
 # Note: apiKey is intentionally NOT enforced here. MCP-based skills authenticate
 # via Keycloak OAuth. The few skills that still need an apiKey (onboard-repository,
-# and the retired deprecated-cluster-pipeline) prompt for it on-demand with the
-# generation URL.
+# generate-code in ticket mode) prompt for it on-demand with the generation URL.
 
 exit 0

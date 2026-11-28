@@ -13,13 +13,13 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 ## [3.14.0] — 2026-11-28
 
 ### Added
-- `story-engineering` (new skill): helps analysts turn a requirement into an accurate, development-ready ticket,
-  grounded in the actual system. Refines an existing Jira ticket (key or URL) or drafts from text / a document;
-  runs the impact-analysis discovery across the functional, design, architecture, data and code graphs; reports
-  personas (new / impacted), what to reuse, gaps, conflicts, terminology, dependencies and open questions; works
-  through them with the analyst; then writes the ticket in a fixed template (`references/ticket-template.md`)
-  that Scope Analysis and `/breeze:generate-code <KEY>` consume. Jira writes only on explicit confirmation, with
-  the original description kept verbatim (`references/jira-write-rules.md`). It never writes to the Breeze graph.
+- `story-engineering` (new skill): helps analysts and product owners turn a requirement into an accurate,
+  development-ready ticket, grounded in the actual system. Refines an existing Jira ticket (key or URL) or drafts from
+  text / a document; runs `analyze-functional`, `analyze-design` and `analyze-architecture` in report mode plus the
+  code and data checks from `impact-analysis`, and merges them into one report (personas, reuse, gaps, conflicts,
+  terminology, dependencies, open questions); works through them with the analyst; then writes the ticket in a fixed
+  template (`references/ticket-template.md`) that Scope Analysis and `/breeze:generate-code <KEY>` consume. Jira
+  writes only on explicit confirmation, with the original description kept verbatim. It never writes to the graph.
 - `generate-code`: **ticket mode** (Workflow T). Given a ticket key or Jira URL, the skill reads the ticket's
   saved Scope Analysis (`GET /ticket-items`, `ontologyData`) and implements the change from it: functional
   nodes give the behaviour, architecture nodes the service, code nodes the exact files (`new` / `update` /
@@ -28,13 +28,30 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
   which Merge Validation would flag), writes tests for the scope's scenarios, and names the branch and
   commits after the ticket. With no saved scope it offers to re-trigger Scope Analysis from Jira or to fall
   back to Workflow A on the ticket text. Needs the Breeze API key (`CLAUDE.md` lists it as a REST consumer).
+- `skills/shared/analysis-modes.md`: the report / write contract and the layer-report format shared by the three
+  `analyze-*` skills.
+
+### Changed
+- `analyze-functional`, `analyze-design`, `analyze-architecture` now default to **report mode**: they analyse their
+  layer and return a layer report, writing nothing. Saving to the graph (and Jira write-back) needs **write mode** —
+  `--write`, or an explicit request to save. On a live system the graph should describe what is built; KG Sync updates
+  it after the merge.
+- `analyze-functional`: Step 2.5 layer report; description and triggers rewritten (the "impact of this change"
+  trigger belongs to `impact-analysis`). Citations use `Create_Master_Citation` (or `Call_Create_Citation_Functional_`
+  on older deployments) or inline `citations`, linked with `citation_ids` — it called `Call_Create_Citation_`, which
+  does not exist, and spelt the field two ways.
+- `analyze-design`: report mode does not hard-stop when no scenario exists yet (that is new work); Step 2.5 layer
+  report; fixed `Update_Functional_Node` → `Call_Update_Functional_Node_`; fixed resource links that pointed at the
+  removed `generate-design/` folder.
+- `analyze-architecture`: reads the architecture graph per layer with `Get_Architecture_Nodes_By_Label`
+  (`limit=100`, paged) instead of `Get_All_architecture_Graph`, which overflows on populated projects; `--jira` alone
+  no longer writes to Jira.
+- Routing rules and README: the new-feature flow is `story-engineering` → Scope Analysis → `generate-code <KEY>`;
+  greenfield document capture is `analyze-functional --write`.
 
 ### Removed
-- `analyze-functional`. It checked a requirement against the functional graph only, wrote the requirement into the
-  graph as if it were built, appended an analysis block to the Jira description, and called a citation tool that
-  does not exist (`Call_Create_Citation_`). Use `story-engineering` to refine requirements into tickets, and
-  `update-functional-graph` to capture requirement documents in the graph (greenfield). Routing rules, README and
-  the skills that pointed at it now point at those two.
+- `deprecated-cluster-pipeline` (retired v1 pipeline, kept only to resume historical runs) and its references in
+  `CLAUDE.md`, the README, the skills tree document and `scripts/pre-init-check.sh`.
 
 ## [3.13.1] — 2026-11-16
 

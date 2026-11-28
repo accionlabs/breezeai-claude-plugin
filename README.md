@@ -62,9 +62,8 @@ No API key is required at this stage — MCP-based skills authenticate
 via Keycloak OAuth automatically. `/breeze:onboard-repository` only
 needs an API key if you pick its **automatic upload** mode; the
 **manual upload** mode generates ndjson locally and you upload via
-the Breeze UI at `<uiBaseUrl>/code-ontology/<projectUuid>`. The
-retired `/breeze:deprecated-cluster-pipeline` still needs a key if
-you're resuming a historical run. In all cases the relevant skill
+the Breeze UI at `<uiBaseUrl>/code-ontology/<projectUuid>`.
+`/breeze:generate-code` in ticket mode also needs it. In all cases the relevant skill
 prompts on-demand and points you at `<uiBaseUrl>/mcp/generate/key`
 if you don't have a key yet.
 
@@ -103,9 +102,10 @@ Then **restart Claude Code** again so the updated skills/hooks/MCP definitions a
 | **Search** | `/breeze:search <query>` | Smart-search across functional, design, code, and architecture graphs — routes to one graph, a subset, or all based on query intent. Default entry point for any question about the project. |
 | **Impact Analysis** | `/breeze:impact-analysis [--detailed] <prompt>` | Structured cross-layer impact analysis (functional → design → code → architecture). Summary by default; `--detailed` emits a full document with Mermaid request-path / async-tail diagrams, per-ontology marker tables, a structured risk taxonomy, a QA test plan, schema-side (DDL) impact with a 🔴/🟡/🟢 verdict, and deploy-coordination notes. Accepts `--project <name\|uuid>`. |
 | **Story Engineering** | `/breeze:story-engineering [TICKET-KEY \| requirement]` | Turn a requirement into an accurate, development-ready ticket, grounded in the actual system. Refines an existing Jira ticket or drafts a new one: checks it against every graph (functional, design, architecture, data, code), reports personas, reuse, gaps, conflicts, dependencies and open questions, then writes the ticket in the structure Scope Analysis and `/breeze:generate-code <KEY>` consume. Writes to Jira only on approval; never writes to the graph. |
-| **Analyze Architecture** | `/breeze:analyze-architecture` | Analyze a requirement against the architecture graph — impacted layers and components across 8 architecture layers |
+| **Analyze Functional** | `/breeze:analyze-functional [--write]` | Functional layer: checks a requirement against the functional graph — persona matches, existing coverage, conflicts, incomplete definitions, terminology. **Report only by default**; `--write` saves the requirement as Persona → Action nodes (greenfield / design-first). |
+| **Analyze Architecture** | `/breeze:analyze-architecture [--write] [--jira <url>]` | Architecture layer: maps a requirement to the 8 layers, code impact, reuse, gaps, scenario anchors. **Report only by default**; `--write` commits the 8-layer nodes and, with `--jira`, posts the report as a comment. |
 | **Generate Architecture** | `/breeze:generate-architecture [spec-doc] [--iac <tf-path>]` | Generate the **full** 8-layer architecture ontology from an architecture spec document (PDF/markdown/image/diagram). Maps every component to exactly one layer, dedups against the existing graph, and commits via `Create/Update_Architecture_Node`. Grounding modes: **doc-only** or **code-grounded** (verifies claims and attaches `code_ontology_id` when repos are onboarded). Optional **`--iac <terraform-path>`** parses HCL directly to derive the deployed topology (services, gateways, queues, data stores, infra) — the code graph can't index Terraform, so this is a filesystem read. |
-| **Analyze Design** | `/breeze:analyze-design <Figma URL>` | Analyze UI/UX designs from Figma frames — functional summary, components, mapping to the functional graph, gap flags |
+| **Analyze Design** | `/breeze:analyze-design [--write] <ticket \| text \| Figma URL>` | Design layer: which journeys, pages and components already serve a requirement, what can be reused, what design work is new. **Report only by default**; `--write` generates and saves the design nodes. |
 
 ### Generate functional graph from a repo
 
@@ -115,7 +115,6 @@ The recommended approach is the **split pipeline** — one pass for the UI and o
 |-------|---------|-------------|
 | **Generate Functional from UI** | `/breeze:generate-functional-from-ui [repo-path]` | **Recommended for frontend repos.** Reads the UI codebase from the filesystem (Glob/Read/Grep), discovers routes + non-routed panels, and generates the **User-persona** side of the functional graph with full JSX coverage validation and API endpoints captured in `action.apis[]`. **Stack-aware:** SPA (React/Vue/Angular/Next) **and ASP.NET Web Forms (`.aspx`)** — for Web Forms it reads markup + code-behind + the SOAP service-proxy and captures the operation as the API (`type: SOAP`). Persona discovery and panel discovery are both hard gates with user confirmation. |
 | **Generate Functional from Backend** | `/breeze:generate-functional-from-backend [repo-path]` | **Recommended for backend repos.** Detects the framework (LoopBack/NestJS/Express/Fastify/Spring/FastAPI/etc.) and discovers ALL entry-point types: REST routes, SQS/Kafka/RabbitMQ consumers and producers, cron workers, WebSocket handlers, webhook receivers, and internal service-to-service routes. Writes **System** / **External System** persona scenarios with side effects captured in `apis[]` (REST/GraphQL/gRPC/WebSocket/Event), plus a per-repo handoff log used for cross-repo producer/consumer correlation. Run once per backend repo. |
-| **Deprecated Cluster Pipeline** *(do not use)* | `/breeze:deprecated-cluster-pipeline` | **Retired v1 cluster pipeline.** Kept only so historical in-progress runs can be resumed. The DBSCAN clustering step duplicates scenarios under realistic repo layouts, which is why this skill was retired. For all new work, use `/breeze:generate-functional-from-ui` and `/breeze:generate-functional-from-backend` above. |
 
 Both new skills resolve their target repo in this order: explicit path arg → `targetRepos.frontend` / `targetRepos.backend.<name>` in `.breeze.json` → current working directory autodetect → prompt the user. Resolved paths are persisted to `.breeze.json` so re-runs do not re-prompt. Checkpoint files (`entrypoints.json`, `entrypoints_<repo>.json`, `backend_log_<repo>.json`) live next to `.breeze.json`, not inside the target repo.
 
@@ -161,14 +160,12 @@ it in `plan.json` → `gates` for review. Git tokens are never pasted into chat:
 Greenfield project (no code yet):
   /breeze:project setup
   /breeze:visual-to-text           # Figma / PDF / images → user stories
-  /breeze:update-functional-graph  # capture requirement documents in the functional graph
+  /breeze:analyze-functional --write  # capture requirement documents in the functional graph
 
 Adding a new requirement to an existing project:
-  /breeze:impact-analysis          # cross-layer blast radius first
-  /breeze:story-engineering        # refine the ticket against the real system
-  /breeze:analyze-architecture
-  /breeze:update-functional-graph
-  /breeze:generate-code
+  /breeze:story-engineering <KEY>   # refine the ticket against every layer (report-only analyses)
+  # Scope Analysis saves the ticket's scope when the ticket is updated
+  /breeze:generate-code <KEY>       # build inside that scope; KG Sync updates the graph after the merge
 
 Switching / comparing projects:
   /breeze:project list                                # see what's available
@@ -225,7 +222,7 @@ claude --plugin-dir ../breeze-claude-plugin
 
 ## Notes
 
-- `.breeze.json` may contain a Breeze API key once you've used a skill that needs one (currently `/breeze:onboard-repository` — git-link mode and local automatic upload — and the retired `/breeze:deprecated-cluster-pipeline` if you're resuming a historical run). Add `.breeze.json` to `.gitignore`.
+- `.breeze.json` may contain a Breeze API key once you've used a skill that needs one (currently `/breeze:onboard-repository` — git-link mode and local automatic upload — and `/breeze:generate-code` in ticket mode). Add `.breeze.json` to `.gitignore`.
 - The Breeze MCP server uses Keycloak OAuth; Claude Code handles sign-in automatically on the first MCP tool call and does **not** read `apiKey` from `.breeze.json`. MCP-only workflows never need an API key.
 - API keys are collected **on-demand** by the skills that actually use them, with a prompt pointing at `<uiBaseUrl>/mcp/generate/key` (default `https://ai.accionbreeze.com/mcp/generate/key`; see `breeze.config.json`). No upfront paste during setup.
 - The Keycloak token expires after roughly **7 days**. Expect to re-authenticate periodically via `/breeze:project auth`; skills will tell you when an MCP call hits a 401.

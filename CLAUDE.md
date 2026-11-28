@@ -102,8 +102,7 @@ for non-MCP consumers:
   `/breeze:generate-functional-from-ui` (its flow-structuring sub-agent POSTs
   with an `api-key:` header),
 - `/breeze:generate-code` in **ticket mode** (reads a ticket's saved Scope Analysis from
-  `GET /ticket-items`),
-- the retired `/breeze:deprecated-cluster-pipeline` (resume of historical runs).
+  `GET /ticket-items`).
 
 (Other functional-graph writers — `generate-functional-from-backend` and
 `update-functional-graph` — write via MCP tools and need no key.)

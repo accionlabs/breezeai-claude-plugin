@@ -1,6 +1,13 @@
 ---
 name: analyze-architecture
-description: Analyze a requirement (from Jira, document, image, diagram, or text) against the existing Architecture Graph. Maps the requirement to the 8-layer model, runs impact analysis via the Code Graph, anchors user-facing components to Functional Scenarios, detects reuse opportunities and gaps, and writes a structured analysis report back to the Jira ticket. The Architecture Graph persists only the 8 layers — all analysis output is ephemeral and lives in the write-back.
+description: >
+  Analyze a requirement (Jira ticket, document, image, diagram or text) against the Architecture Graph: maps it
+  to the 8-layer model, runs code impact through the Code Graph, anchors user-facing components to functional
+  scenarios, and finds reuse, gaps and boundary problems. Report mode (default) returns an architecture-layer
+  report and writes nothing. Write mode (`--write`, or an explicit "commit this to the architecture graph") then
+  commits the new or changed 8-layer nodes and, with `--jira`, posts the report as a Jira comment. Use when:
+  "architecture impact of this requirement", "which services does this touch", "what can we reuse", "commit this
+  component to the architecture graph".
 ---
 
 ## Project
@@ -12,7 +19,15 @@ This skill is project-bound — it needs a `projectUuid`. Resolve it per `CLAUDE
 ```
 /breeze:analyze-architecture --jira <jira-url>
 /breeze:analyze-architecture "requirement text / document / diagram / image"
+/breeze:analyze-architecture --write [--jira <jira-url>] "…"
 ```
+
+## Mode
+
+Follow [`../shared/analysis-modes.md`](../shared/analysis-modes.md). **Report mode is the default**: run Steps 1–5 and
+stop — no architecture nodes committed, no Jira comment. **Write mode** (`--write`, or the user explicitly asks to
+commit to the graph) continues with Step 6 (commit) and Step 7 (Jira write-back). `--jira` alone only says where the
+requirement comes from; it does not turn on writing.
 
 Two input modes:
 
@@ -36,11 +51,12 @@ Architecture analysis needs cross-ontology context to produce real insight. Pull
 
 | Source | Tool | Purpose |
 |---|---|---|
-| Current Architecture Graph | `Get_All_architecture_Graph` | Reuse detection, layer boundary checks, duplicate detection, current-state inference |
+| Current Architecture Graph | `Get_Architecture_Nodes_By_Label`, one call per layer in parallel (`UserExperience`, `ApiGateway`, `Services`, `Agents`, `EventQueue`, `DataLake`, `ObservabilityMonitoring`, `Infrastructure`), each with `limit=100`, paging until `total` | Reuse detection, layer boundary checks, duplicate detection, current-state inference. Do not use `Get_All_architecture_Graph` (it overflows on populated projects) or `Architecture_Graph_Search` for this listing (similarity search silently drops nodes). Each `DataLake` row carries `schemaSummary` / `schemaTools` — use them when the requirement touches stored data. |
 | Functional Graph | `Get_all_personas` → `Get_all_outcomes_for_a_persona_id` for each, OR `Functional_Graph_Search` with keywords from the requirement | Cross-ontology anchoring (fills the `scenario` field on UserExperience / ApiGateway / Services nodes), coverage gap detection |
 | Code Graph | `Code_Graph_Search` with 2–4 queries derived from the requirement | Real impact analysis — returns files, functions, classes, call graphs, `codeOntologyId`, `repositoryName` |
 
-Also use `Get_Architecture_Nodes_By_Label` when you need a scoped read of one layer rather than the full graph.
+`Architecture_Graph_Search` is fine for a quick semantic look-up of a named component; the per-layer listing above is
+the source of truth.
 
 **Flag internally:** if the Architecture Graph is empty or sparse (< 5 nodes total), the run is likely a **current-state capture**. This changes the commit policy in Step 6.
 
@@ -155,7 +171,15 @@ Ask the user to:
 
 Loop on this step until the user confirms the proposed changes.
 
-## Step 6 — Classify and commit to the Architecture Graph
+**Report mode ends here.** Close with the layer report from [`../shared/analysis-modes.md`](../shared/analysis-modes.md)
+(`<Layer>` = Architecture): *Coverage*; *Reuse* (existing services, gateways, queues, stores — 4b); *New work*
+(new or changed 8-layer nodes — the proposed changes above, not committed); *Conflicts* and *Gaps* (4d: boundary
+violations, missing infrastructure, unanchored components); *Dependencies* (other services, data stores, external
+systems the change relies on); *Questions*. When this skill runs inside `story-engineering`, return the scenario-anchor
+and metadata questions in *Questions* instead of looping here. Then offer write mode in one line ("Commit these nodes
+to the architecture graph? Re-run with `--write`.").
+
+## Step 6 — Classify and commit to the Architecture Graph (write mode)
 
 Apply the commit policy based on classification outcome:
 
@@ -192,7 +216,7 @@ The tool's own schema description lists values like `UserExperienceLabel`, `Serv
 
 Refer to `references/guide.md` for the full data model and required fields per layer.
 
-## Step 7 — Write back
+## Step 7 — Write back (write mode)
 
 ### If `--jira` was provided
 
@@ -250,7 +274,7 @@ Return the analysis as a structured summary artifact. Optionally prompt the user
 
 1. **The Architecture Graph stores only the 8-layer node structure.** Impact analysis, reuse findings, gap detection, cross-ontology alignment — all ephemeral. They live in the Jira comment or returned artifact. Never invent a "proposal" or "analysis" node type.
 2. **UserExperience is modality-level, not component-level.** One node per delivery channel (web, mobile, voice, API client). Pages and components belong to the Design Ontology.
-3. **Never mutate source artifacts.** Always append comments to Jira tickets, never edit descriptions.
+3. **Never mutate source artifacts.** Always append comments to Jira tickets, never edit descriptions — and write to Jira only in write mode.
 4. **Citations are mandatory.** Every committed node must cite its source.
 5. **Scenario anchoring is mandatory for UX / ApiGateway / Services.** Unanchored nodes in these three layers block commit. Supporting layers (DataLake, EventQueue, Agents, Observability, Infrastructure) do not require direct scenario anchors.
 6. **Reuse is a success state, not an edge case.** The skill actively searches both the Architecture Graph and the Code Graph for existing components that satisfy the requirement.

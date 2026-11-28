@@ -1,23 +1,23 @@
 ---
 name: analyze-design
 description: >
-  Generate design graph nodes (UserJourney, Flow, Page, Component) from any
-  input: Jira ticket, plain-text description, scenario references, or Figma
-  wireframes. Builds requirement context, resolves matching functional graph
-  scenarios/steps/actions, generates design nodes with component reuse, and
-  optionally syncs results back to Jira. When a frontend UI repo is
-  available, reads it to discover routes and navigation and split a scenario
-  into multiple flows/pages. Use when: "analyze this design", "create design
-  from this ticket", "generate design for these scenarios", user shares a
-  Figma URL or Jira link, "design graph from requirement".
+  Analyze a requirement (Jira ticket, text, scenario references or Figma) against the design graph
+  (UserJourney, Flow, Page, Component): which journeys and pages already serve it, which components can be
+  reused, and what design work is new. Report mode (default) returns a design-layer report and writes nothing.
+  Write mode (`--write`, or an explicit "create the design nodes") then generates the design nodes with
+  component reuse and saves them, optionally syncing to Jira. When a frontend UI repo is available, reads it to
+  discover routes and navigation. Use when: "analyze this design", "what design exists for this requirement",
+  "which components can we reuse", "create design from this ticket", "generate design for these scenarios",
+  user shares a Figma URL or Jira link.
 argument-hint: "[ui-repo-path]"
 ---
 
 ## Resources
 
 - For functional graph node definitions (Outcome, Scenario, Step, Action), persona rules, action naming rules, and dedup decision matrix, read [references/functional-graph-rules.md](references/functional-graph-rules.md)
-- For API tools, mapping rules, payload structures, bulk upsert format, component types, supportingComponents array, reusability patterns, and designSystemRef lookup tables, read [references/guide.md](../generate-design/references/guide.md)
-- For atomic design theory, component type decision rules, hierarchy examples, full page breakdowns, and common mistakes, read [references/atomic-design-theory.md](../generate-design/references/atomic-design-theory.md)
+- For the design node model, payload structures and bulk upsert format, read [design-ontology.md](../generate-design-from-ui/references/design-ontology.md) and [mcp-tools.md](../generate-design-from-ui/references/mcp-tools.md)
+- For component reuse patterns, read [reusability.md](../generate-design-from-ui/references/reusability.md) and [component-rules.md](../generate-design-from-ui/references/component-rules.md)
+- For atomic design levels, component type decision rules and hierarchy examples, read [atomic-design-rules.md](../generate-design-from-ui/references/atomic-design-rules.md)
 
 ---
 
@@ -93,6 +93,13 @@ says "skip" or no repo is found, set `uiRepoAvailable = false` and continue.
 > the wrong name fails with `Required → at label`.
 
 ---
+
+## Mode
+
+Follow [`../shared/analysis-modes.md`](../shared/analysis-modes.md). **Report mode is the default**: run Step 0,
+Step 1 (1a–1d), Step 1.5 when a UI repo is available, Step 2, then Step 2.5, and stop — no design nodes, no
+functional-node updates, no Jira writes. **Write mode** (`--write`, or the user explicitly asks to create or save the
+design nodes) runs the whole skill: Step 1e–1h, Steps 3–7.
 
 ## Step 0: Gather Input & Build Requirement Context
 
@@ -280,9 +287,14 @@ Source 1 or 2).
 > the primary candidates. Source 3 results are supplementary — present them
 > separately so the user can decide whether to include them.
 
-### 1b. Handle No Scenarios Found — HARD STOP
+### 1b. Handle No Scenarios Found
 
-If no matching scenarios are found:
+**Report mode:** do not stop. A requirement with no scenario yet is new functional work, so its design is new
+too: say so under *Coverage* (`new`), still run Step 2's searches (`Design_Graph_Search`,
+`Get_Design_Nodes_By_Label`) on the requirement's own terms to find pages and components it can reuse, and
+continue to Step 2.5.
+
+**Write mode — HARD STOP.** If no matching scenarios are found:
 
 > _"No functional graph scenarios found matching your requirement. The
 > functional graph must exist before design generation can proceed. Please use
@@ -338,7 +350,9 @@ Requirement Coverage:
 Scenarios to process: 2 | Steps: 4 | Actions: 7
 ```
 
-### 1e. User Confirms Scope
+### 1e. User Confirms Scope (write mode)
+
+Steps 1e–1h prepare generation and run in write mode only.
 
 Ask: **"These are the scenarios, steps, and actions I'll use to generate the
 design graph. Proceed with all, or would you like to adjust the selection?"**
@@ -650,6 +664,22 @@ if not.
 
 ---
 
+## Step 2.5: Design Report (report mode ends here)
+
+Return the layer report from [`../shared/analysis-modes.md`](../shared/analysis-modes.md) with `<Layer>` = Design:
+
+- **Coverage** — `existing` when the matched scenarios already have journeys/pages that do this
+  (`isDesignGenerated`, Step 2a), `partial`, or `new`.
+- **Reuse** — journeys, flows, pages and components (with their atomic level) the requirement can reuse, from
+  Step 2a/2b and the UI repo discovery (Step 1.5) when it ran.
+- **New work** — pages, flows and components that would have to be added or changed (names and level only; not
+  built here).
+- **Gaps** — scenarios without a design yet, components the UI repo has but the design graph lacks.
+- **Questions** — design decisions the product owner or designer must make (modality, layout, reuse vs new).
+
+In report mode, stop here and offer write mode in one line ("Create these design nodes? Re-run with
+`--write`."). Write mode continues with Step 1e–1h, then Step 3.
+
 ## Step 3: Generate Design Graph Nodes
 
 ### 3a. Scenario → UserJourney
@@ -825,7 +855,7 @@ modality assignments. Show updated preview and re-confirm.
 ## Step 5: Create Design Nodes (Bulk Upsert)
 
 Use `Bulk_Update_Design_Nodes` to create the entire UserJourney tree for the
-current scenario in **one call**. See [references/guide.md](../generate-design/references/guide.md)
+current scenario in **one call**. See [mcp-tools.md](../generate-design-from-ui/references/mcp-tools.md)
 for the full payload structure, supportingComponents array rules, and examples.
 
 ### 5a. Build the Bulk Payload
@@ -871,7 +901,7 @@ and report them at the end in Step 7.
 ### 5e. Mark Scenario as Processed
 
 ```
-Update_Functional_Node(
+Call_Update_Functional_Node_(
   uuid: <projectUuid>,
   label: "Scenario",
   id: <scenario UUID>,

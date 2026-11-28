@@ -3,7 +3,8 @@ name: story-engineering
 description: >
   Help business analysts turn a requirement into an accurate, complete, development-ready ticket, grounded in
   the actual system. Takes an existing Jira ticket to refine (key or URL) or new requirement text / a document,
-  checks it against every Breeze graph (functional, design, architecture, data, code), and reports the personas
+  runs analyze-functional, analyze-design and analyze-architecture in report mode plus the code and data checks, and
+  merges what they find into one report: the personas
   involved, what already exists to reuse, gaps, conflicts, dependencies and open questions. After the analyst
   resolves them, it writes the ticket description in a fixed structure that Breeze's Scope Analysis agent and
   `/breeze:generate-code <KEY>` consume, and — only on approval — updates the Jira ticket or creates new ones.
@@ -65,23 +66,30 @@ Extract, in plain language:
 
 ## Step 3 — Ground it in the system
 
-Run the impact-analysis discovery against the requirement: follow
-[`../impact-analysis/SKILL.md`](../impact-analysis/SKILL.md) **Step 2 through Step 2.4** (read all four
-graphs in parallel, functional drill-down, architecture, code, data layer). Do **not** run its Step 3/4
-document output — this skill writes its own report. Also:
+Run the per-layer analysis skills in **report mode** (they write nothing — see
+[`../shared/analysis-modes.md`](../shared/analysis-modes.md)), plus the code and data checks, and collect one layer
+report from each:
 
-- Call `Get_all_personas` and match every actor from Step 2 to an existing persona.
-- For each matched Scenario, call `Get_all_steps_actions_for_a_scenario_id` — existing actions and API
-  contracts (`HAS_API`) are what the new work can reuse or must keep working.
-- Note the graph's own vocabulary (persona, outcome, scenario, entity and status names). The ticket will use
-  these exact names so Scope Analysis maps it with high confidence.
+| Layer | How | Reference |
+|---|---|---|
+| Functional | `analyze-functional`, report mode (Steps 1–2.5) | [`../analyze-functional/SKILL.md`](../analyze-functional/SKILL.md) |
+| Design | `analyze-design`, report mode (Steps 0–2.5) | [`../analyze-design/SKILL.md`](../analyze-design/SKILL.md) |
+| Architecture | `analyze-architecture`, report mode (Steps 1–5) | [`../analyze-architecture/SKILL.md`](../analyze-architecture/SKILL.md) |
+| Code | impact-analysis Step 2.3 (code graph deep-dive) | [`../impact-analysis/SKILL.md`](../impact-analysis/SKILL.md) |
+| Data | impact-analysis Step 2.4 (data layer, schema side) | [`../impact-analysis/SKILL.md`](../impact-analysis/SKILL.md) |
 
-If a graph is empty for this project (no design graph, no code onboarded), say so in the report — do not
-present "nothing found" as "nothing affected".
+- Pass every layer the same requirement statement from Step 2, and the ticket key when there is one.
+- Run the layers in parallel when sub-agents are available (one per layer); otherwise one after another. Each returns
+  only its layer report — not its working notes.
+- The layer skills do **not** ask their own clarification questions here; they return them under *Questions*, and
+  this skill asks them once, together, in Step 5.
+- A layer with no graph for this project (no design graph, no architecture graph, no code onboarded) reports that —
+  "nothing found" is not "nothing affected".
+- Never run a layer skill in write mode from this skill.
 
 ## Step 4 — Report
 
-Show the analyst one report, in this order:
+Merge the five layer reports into one, de-duplicating items that two layers found, and show it in this order:
 
 ```
 Requirement: <one sentence>

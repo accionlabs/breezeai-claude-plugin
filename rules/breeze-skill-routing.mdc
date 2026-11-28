@@ -17,9 +17,10 @@ When the user asks about Breeze capabilities or wants to perform a Breeze task, 
 | Search features, code, "how does X work" | `/breeze:search` |
 | Impact analysis, blast radius, "what breaks if X" | `/breeze:impact-analysis` |
 | Refine a ticket, draft a story, check a requirement is ready | `/breeze:story-engineering` |
-| Check architecture impact | `/breeze:analyze-architecture` |
+| Analyze a requirement against the functional graph only (report; `--write` saves it) | `/breeze:analyze-functional` |
+| Check architecture impact (report; `--write` commits nodes) | `/breeze:analyze-architecture` |
 | Generate architecture graph from a spec doc | `/breeze:generate-architecture` |
-| Analyze a Figma design | `/breeze:analyze-design` |
+| Analyze a requirement or Figma design against the design graph (report; `--write` creates nodes) | `/breeze:analyze-design` |
 | Generate functional graph from frontend | `/breeze:generate-functional-from-ui` |
 | Generate functional graph from backend | `/breeze:generate-functional-from-backend` |
 | Detect personas from UI code | `/breeze:detect-personas` |
@@ -49,14 +50,13 @@ When the user asks about Breeze capabilities or wants to perform a Breeze task, 
 **Greenfield (from designs/docs):**
 1. `/breeze:project setup`
 2. `/breeze:visual-to-text` (Figma/PDF/images)
-3. `/breeze:update-functional-graph` (requirement documents)
+3. `/breeze:analyze-functional --write` (requirement documents → functional graph)
 
-**New feature:**
-1. `/breeze:impact-analysis` (cross-layer blast radius)
-2. `/breeze:story-engineering`
-3. `/breeze:analyze-architecture`
-4. `/breeze:update-functional-graph`
-5. `/breeze:generate-code`
+**New feature (existing system):**
+1. `/breeze:story-engineering` — refine the ticket against every layer (runs the analyze-* skills in report mode)
+2. Scope Analysis agent saves the ticket's scope when the ticket is updated (where configured)
+3. `/breeze:generate-code <TICKET-KEY>` — build inside that scope
+4. Merge Validation checks the PR; KG Sync updates the graph after the merge
 
 ## Project targeting
 
