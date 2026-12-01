@@ -5,10 +5,23 @@ All notable changes to the Breeze AI Claude plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Bump the version in **both** `.claude-plugin/plugin.json` and
-`.claude-plugin/marketplace.json`, and add an entry here, in the same commit.
+Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`,
+`.cursor-plugin/plugin.json` and `.cursor-plugin/marketplace.json`, and add an entry here, in the same commit.
 
 ## [Unreleased]
+
+## [3.14.1] — 2026-12-01
+
+### Fixed
+- `onboard-repository` local mode no longer installs the parser from `git+https://github.com/accionlabs/breezeai-cog`.
+  That repo is now private, so the command failed or opened a GitHub login. It now installs the compiled builds
+  published on `accionlabs/breezeai-cog-releases`, with one command for every platform (Linux x86_64 / arm64,
+  macOS Apple silicon / Intel, Windows x64, WSL):
+  `uvx --python 3.12 --index https://accionlabs.github.io/breezeai-cog-releases/simple breezeai-cog@latest …`.
+  `--index` (not `--find-links`) means `breezeai-cog` is only ever taken from that index, never from PyPI; `@latest`
+  picks up each new release with no plugin change. Prerequisites are now `uv` only (no Python install, git or
+  compiler) (BREEZEAI-1686).
+- Cursor plugin manifests (`.cursor-plugin/`) were still at 3.12.1; they now match (3.14.1).
 
 ## [3.14.0] — 2026-11-28
 
