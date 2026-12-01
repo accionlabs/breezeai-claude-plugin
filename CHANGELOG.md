@@ -14,11 +14,13 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ### Fixed
 - `onboard-repository` local mode no longer installs the parser from `git+https://github.com/accionlabs/breezeai-cog`.
-  That repo is now private, so the command failed or opened a GitHub login. It now installs the compiled release from
-  `accionlabs/breezeai-cog-releases` (v2026.11.2) with one command for every platform:
-  `uvx --python 3.12 --find-links https://github.com/accionlabs/breezeai-cog-releases/releases/expanded_assets/v2026.11.2 breezeai-cog==2026.11.2 …`.
-  Prerequisites are now `uv` only (no Python install, git or compiler). Linux x86_64 / WSL today; other platforms
-  join the same release (BREEZEAI-1686).
+  That repo is now private, so the command failed or opened a GitHub login. It now installs the compiled builds
+  published on `accionlabs/breezeai-cog-releases`, with one command for every platform (Linux x86_64 / arm64,
+  macOS Apple silicon / Intel, Windows x64, WSL):
+  `uvx --python 3.12 --index https://accionlabs.github.io/breezeai-cog-releases/simple breezeai-cog@latest …`.
+  `--index` (not `--find-links`) means `breezeai-cog` is only ever taken from that index, never from PyPI; `@latest`
+  picks up each new release with no plugin change. Prerequisites are now `uv` only (no Python install, git or
+  compiler) (BREEZEAI-1686).
 - Cursor plugin manifests (`.cursor-plugin/`) were still at 3.12.1; they now match (3.14.1).
 
 ## [3.14.0] — 2026-11-28
