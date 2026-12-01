@@ -1,0 +1,166 @@
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:45:31 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:46:28 WARNING hostname=ALIPL6495 message=build_index.failed parser=python error="Download error: Failed to read download body: timeout: global"
+2026-12-01T02:46:31 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:47:22 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:47:25 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:47:54 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:47:55 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:47:56 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:47:59 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:02 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:05 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:10 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:13 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:25 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:28 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:30 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:33 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:35 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:38 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:40 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:43 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:45 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:48 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:48:49 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:48:52 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:49:09 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:49:12 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:49:14 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:49:17 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=.DS_Store reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=.git reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=breeze-plugin-skills.qmd reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/git-hooks/pre-commit reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/pre-init-check.sh reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=scripts/validate-functional-node.sh reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-full.md.j2 reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/frd-plain.md.j2 reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/full.html.j2 reason=unsupported
+2026-12-01T02:49:21 WARNING hostname=ALIPL6495 message=file.skipped path=skills/generate-docs/scripts/templates/plain.html.j2 reason=unsupported
+2026-12-01T02:49:25 INFO hostname=ALIPL6495 message=analysis.complete scanned=128 parsed=118 failed=0 skipped=10 skips={"unsupported":10} functions=141 classes=1 statements=3156 loc=7060 languages=["python"] markdown_docs=87 markdown_chars=570597

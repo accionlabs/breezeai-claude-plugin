@@ -10,6 +10,16 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 
 ## [Unreleased]
 
+## [3.14.1] — 2026-12-01
+
+### Fixed
+- `onboard-repository` local mode no longer installs the parser from `git+https://github.com/accionlabs/breezeai-cog`.
+  That repo is now private, so the command failed or opened a GitHub login. It now installs the compiled release from
+  `accionlabs/breezeai-cog-releases` (v2026.11.2) with one command for every platform:
+  `uvx --python 3.12 --find-links https://github.com/accionlabs/breezeai-cog-releases/releases/expanded_assets/v2026.11.2 breezeai-cog==2026.11.2 …`.
+  Prerequisites are now `uv` only (no Python install, git or compiler). Linux x86_64 / WSL today; other platforms
+  join the same release (BREEZEAI-1686).
+
 ## [3.14.0] — 2026-11-28
 
 ### Added

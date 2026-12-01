@@ -150,7 +150,7 @@ default 24). Group the rest so the user can decide quickly (by language, or by n
 For one to a few repos, skip the table and just confirm the list.
 
 Unsupported languages produce no code nodes. The parser's own list is authoritative —
-`uvx --from git+https://github.com/accionlabs/breezeai-cog breezeai-cog capabilities` (its `languages` field).
+`uvx --python 3.12 --find-links https://github.com/accionlabs/breezeai-cog-releases/releases/expanded_assets/v2026.11.2 breezeai-cog==2026.11.2 capabilities` (its `languages` field; the command is explained under Step 5 → Local).
 As of Nov 2026 it parses 15 programming languages — TypeScript/JavaScript, Python, Java, C#, VB.NET, PHP, Ruby,
 Go, Kotlin, Scala, Groovy, Apex, C, C++, CUDA — plus templates (HTML, JSP, Razor, Twig, Vue), schemas and IaC
 (GraphQL, Prisma, XSD, WSDL, Terraform/HCL) and docs/config. Flag repos whose main language is not on the list
@@ -212,11 +212,20 @@ private repos and for anything more than a handful.
 
 ### Local
 
-Prerequisites: Python 3.10+, `uvx` (from uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`), git.
-On Windows run under WSL. Then per repo:
+Prerequisites: `uv` only (`curl -LsSf https://astral.sh/uv/install.sh | sh`). `uvx` downloads Python 3.12
+itself; no git, GitHub access or compiler is needed.
+
+The parser is installed from the compiled builds published on
+[accionlabs/breezeai-cog-releases](https://github.com/accionlabs/breezeai-cog-releases) (the source repo is
+private). `--find-links` points at one release, and uv picks the build for the user's OS and CPU, so the command
+is the same everywhere. **Never use `git+https://github.com/accionlabs/breezeai-cog`**: it is private, so it
+fails or opens a GitHub login. Release v2026.11.2 has a Linux x86_64 build (glibc 2.34+: Ubuntu 22.04+,
+Debian 12+, RHEL 9+, Amazon Linux 2023), which also covers **WSL on Windows**. Builds for macOS, Windows and
+Linux ARM are added to the same release when they ship; until then uv answers "no compatible distribution"
+there, so run under WSL or a Linux machine. Then per repo:
 
 ```bash
-uvx --from git+https://github.com/accionlabs/breezeai-cog breezeai-cog repo-to-json-tree \
+uvx --python 3.12 --find-links https://github.com/accionlabs/breezeai-cog-releases/releases/expanded_assets/v2026.11.2 breezeai-cog==2026.11.2 repo-to-json-tree \
   --repo <repo path> --out <output dir> [--capture-templates] \
   [--upload --uuid <projectUuid> --baseurl <apiBase>]      # automatic upload; key from env API_KEY
 ```
@@ -231,7 +240,9 @@ uvx --from git+https://github.com/accionlabs/breezeai-cog breezeai-cog repo-to-j
   `git_onboard.py status` then matches it to its code ontology by name and tracks it like a git-linked
   repo (Step 6). Retries don't apply to local uploads — on `error`, re-run the parser.
 
-Common local failures: `uvx: command not found` → install uv; Python too old → `uv python install 3.12`;
+Common local failures: `uvx: command not found` → install uv; "no compatible distribution" → this OS / CPU
+has no build yet (use WSL or Linux); a GitHub login prompt → an old `git+https://…/breezeai-cog` command, use the one
+above;
 no ndjson produced → wrong `--out` or no supported files; `401` → bad API key; `404 Project not found` →
 wrong project UUID. Surface errors verbatim.
 

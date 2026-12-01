@@ -1,0 +1,57 @@
+{
+  "summary": {
+    "unsupported": 10
+  },
+  "totalSkippedFiles": 10,
+  "unsupportedExtensions": {
+    ".j2": 4,
+    "<none>": 3,
+    ".sh": 2,
+    ".qmd": 1
+  },
+  "ignoredDirectories": [
+    ".cog"
+  ],
+  "files": [
+    {
+      "path": ".DS_Store",
+      "reason": "unsupported"
+    },
+    {
+      "path": ".git",
+      "reason": "unsupported"
+    },
+    {
+      "path": "breeze-plugin-skills.qmd",
+      "reason": "unsupported"
+    },
+    {
+      "path": "scripts/git-hooks/pre-commit",
+      "reason": "unsupported"
+    },
+    {
+      "path": "scripts/pre-init-check.sh",
+      "reason": "unsupported"
+    },
+    {
+      "path": "scripts/validate-functional-node.sh",
+      "reason": "unsupported"
+    },
+    {
+      "path": "skills/generate-docs/scripts/templates/frd-full.md.j2",
+      "reason": "unsupported"
+    },
+    {
+      "path": "skills/generate-docs/scripts/templates/frd-plain.md.j2",
+      "reason": "unsupported"
+    },
+    {
+      "path": "skills/generate-docs/scripts/templates/full.html.j2",
+      "reason": "unsupported"
+    },
+    {
+      "path": "skills/generate-docs/scripts/templates/plain.html.j2",
+      "reason": "unsupported"
+    }
+  ]
+}
