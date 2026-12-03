@@ -53,7 +53,7 @@ PROJECT_NAME:          <project display name>        # used by upsert body
 PLATFORM:              <platform scope>              # UI app platform name (e.g. "customer portal"), resolved by the skill — set on EVERY Outcome node
 LLM_PLATFORM:          AWSBEDROCK                    # passed through to upsert URL
 OUTPUT_PATH:           <absolute path>               # WHERE you must write your output — see Phase 7
-API_BASE:              <https URL of Breeze backend> # e.g. https://isometric-backend.accionbreeze.com — used by Phase 8
+API_BASE:              <https URL of Breeze backend> # e.g. https://isometric-backend.payrollbreezeai.com — used by Phase 8
 API_KEY:               <opaque Breeze API key>       # used in `api-key:` header; NEVER log, NEVER echo
 CODE_ONTOLOGY_ID:      <integer>                     # _id of the indexed repo this EP belongs to; MUST be passed on every Code_Graph_Search call
 INDEXED_REPO_NAME:     <name on server>              # the `name` field Breeze stored when the repo was indexed (may differ from REPO.name on disk — e.g. "breezeai.webui" vs "BREEZE.AI_WEBUI"); fallback filter if CODE_ONTOLOGY_ID is unavailable

@@ -107,7 +107,7 @@ def breeze_cfg(args):
     uuid = args.project or cfg.get("projectUuid")
     if not uuid:
         sys.exit("No project: pass --project <uuid> or set projectUuid in .breeze.json")
-    base = (args.api_base or cfg.get("apiBase") or "https://isometric-backend.accionbreeze.com").rstrip("/")
+    base = (args.api_base or cfg.get("apiBase") or "https://isometric-backend.payrollbreezeai.com").rstrip("/")
     return base, {"api-key": key}, uuid
 
 

@@ -40,7 +40,7 @@ from sklearn.metrics.pairwise import cosine_distances
 # Configuration
 # ---------------------------------------------------------------------------
 
-DEFAULT_API_BASE = "https://isometric-backend.accionbreeze.com"
+DEFAULT_API_BASE = "https://isometric-backend.payrollbreezeai.com"
 AUTH_HEADER_NAME = "api-key"
 BREEZE_CONFIG_FILE = ".breeze.json"
 

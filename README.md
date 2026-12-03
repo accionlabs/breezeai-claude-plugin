@@ -69,7 +69,7 @@ prompts on-demand and points you at `<uiBaseUrl>/mcp/generate/key`
 if you don't have a key yet.
 
 `<uiBaseUrl>` resolves from `breeze.config.json` at the plugin root
-(default `https://ai.accionbreeze.com`). Override per-project by
+(default `https://ai.payrollbreezeai.com`). Override per-project by
 setting `uiBaseUrl` in `.breeze.json`.
 
 Your project UUID (and, once collected, your API key) is saved to
@@ -227,7 +227,7 @@ claude --plugin-dir ../breeze-claude-plugin
 
 - `.breeze.json` may contain a Breeze API key once you've used a skill that needs one (currently `/breeze:onboard-repository` — git-link mode and local automatic upload — and the retired `/breeze:deprecated-cluster-pipeline` if you're resuming a historical run). Add `.breeze.json` to `.gitignore`.
 - The Breeze MCP server uses Keycloak OAuth; Claude Code handles sign-in automatically on the first MCP tool call and does **not** read `apiKey` from `.breeze.json`. MCP-only workflows never need an API key.
-- API keys are collected **on-demand** by the skills that actually use them, with a prompt pointing at `<uiBaseUrl>/mcp/generate/key` (default `https://ai.accionbreeze.com/mcp/generate/key`; see `breeze.config.json`). No upfront paste during setup.
+- API keys are collected **on-demand** by the skills that actually use them, with a prompt pointing at `<uiBaseUrl>/mcp/generate/key` (default `https://ai.payrollbreezeai.com/mcp/generate/key`; see `breeze.config.json`). No upfront paste during setup.
 - The Keycloak token expires after roughly **7 days**. Expect to re-authenticate periodically via `/breeze:project auth`; skills will tell you when an MCP call hits a 401.
 - All Breeze service URLs live in `breeze.config.json` at the plugin root (`uiBaseUrl`, `apiBase`). To repoint every skill at a different Breeze deployment, edit that single file — or override `uiBaseUrl` / `apiBase` per-project in `.breeze.json`.
 - The plugin ships a **`CLAUDE.md`** at the root. Claude Code auto-loads it and it centralizes the project-resolution flow, the exempt-skills list, the auth-on-401 rule, and the `.breeze.json` mutation policy. Individual `skills/*/SKILL.md` files defer to it rather than duplicating the rule.

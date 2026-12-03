@@ -174,7 +174,7 @@ npx github:accionlabs/breeze-code-ontology-generator repo-to-json-tree \
 ```
 
 Where `{apiBase}` is read from `.breeze.json` field `apiBase`
-(read from `.breeze.json` → `breeze.config.json` → `https://isometric-backend.accionbreeze.com` fallback).
+(read from `.breeze.json` → `breeze.config.json` → `https://isometric-backend.payrollbreezeai.com` fallback).
 
 **Requirements:**
 - Node.js **exactly v22.x** must be available (`node --version` to check). Node 24+ fails because of an ESM-with-TLA incompatibility in the bundled tree-sitter bindings.
@@ -223,7 +223,7 @@ Bedrock credentials" step — do not silently fall back.
 |------|-------------|
 | `--project-uuid` | Project UUID (defaults to `.breeze.json`) |
 | `--api-key` | API key (defaults to `.breeze.json`) |
-| `--api-base` | API base URL (resolves from `.breeze.json` → `breeze.config.json` → `https://isometric-backend.accionbreeze.com`) |
+| `--api-base` | API base URL (resolves from `.breeze.json` → `breeze.config.json` → `https://isometric-backend.payrollbreezeai.com`) |
 | `--aws-access-key` | AWS access key for Bedrock (defaults to `.breeze.json` or env) |
 | `--aws-secret-key` | AWS secret key for Bedrock (defaults to `.breeze.json` or env) |
 | `--aws-region` | AWS region for Bedrock (defaults to `.breeze.json` field `awsRegion`, env `AWS_REGION`, or `us-west-2`) |

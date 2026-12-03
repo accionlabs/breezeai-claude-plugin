@@ -31,7 +31,7 @@ def cfg(project):
     key = os.environ.get("BREEZE_API_KEY") or c.get("apiKey")
     if not key:
         raise SystemExit("no API key (BREEZE_API_KEY or .breeze.json apiKey)")
-    return (c.get("apiBase") or "https://isometric-backend.accionbreeze.com").rstrip("/"), {"api-key": key}, project or c.get("projectUuid")
+    return (c.get("apiBase") or "https://isometric-backend.payrollbreezeai.com").rstrip("/"), {"api-key": key}, project or c.get("projectUuid")
 
 
 def fetch(base, hdr, uuid, label):

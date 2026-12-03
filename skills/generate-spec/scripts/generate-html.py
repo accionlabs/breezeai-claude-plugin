@@ -304,7 +304,7 @@ def build_content_html(personas, project_name, enrichments=None):
             <div class="hero-brand">
               <div class="hero-brand-logo">Ab</div>
               <div class="hero-brand-text">
-                <span class="hero-brand-name">AccionBreeze.ai</span>
+                <span class="hero-brand-name">payrollbreezeai.ai</span>
                 <span class="hero-brand-tagline">Functional Specification</span>
               </div>
             </div>

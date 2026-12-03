@@ -120,8 +120,8 @@ All Breeze service URLs resolve in this order:
 
 1. Per-project override in `.breeze.json` (`uiBaseUrl`, `apiBase`).
 2. Plugin-wide defaults in `breeze.config.json` at the plugin root
-   (`uiBaseUrl: https://ai.accionbreeze.com`,
-   `apiBase: https://isometric-backend.accionbreeze.com`).
+   (`uiBaseUrl: https://ai.payrollbreezeai.com`,
+   `apiBase: https://isometric-backend.payrollbreezeai.com`).
 3. Hardcoded fallback in the individual SKILL.md (last resort).
 
 To repoint every skill at a different Breeze deployment, edit

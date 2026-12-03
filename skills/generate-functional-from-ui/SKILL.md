@@ -80,8 +80,8 @@ structurally in `action.apis[]`.
 
 1. Resolve `projectUuid` per the **## Project** section above (defers to `CLAUDE.md`). Cache it.
 2. **Resolve URLs** from `breeze.config.json` (plugin root), overridable per-project via `.breeze.json`:
-   - `apiBase` — Breeze backend host (e.g. `https://isometric-backend.accionbreeze.com`)
-   - `uiBaseUrl` — Breeze UI host (e.g. `https://app.accionbreeze.com`)
+   - `apiBase` — Breeze backend host (e.g. `https://isometric-backend.payrollbreezeai.com`)
+   - `uiBaseUrl` — Breeze UI host (e.g. `https://app.payrollbreezeai.com`)
 
    See `CLAUDE.md` → "Service URLs" for the canonical rule. Throughout this skill, `<apiBase>` and `<uiBaseUrl>` are placeholders the parent substitutes at runtime — never hardcode literal hosts.
 

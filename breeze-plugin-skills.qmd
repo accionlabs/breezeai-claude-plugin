@@ -911,8 +911,8 @@ See `skills/validate-graph/SKILL.md` for the full content.
 
 ```json
 {
-  "uiBaseUrl": "https://ai.accionbreeze.com",
-  "apiBase": "https://isometric-backend.accionbreeze.com"
+  "uiBaseUrl": "https://ai.payrollbreezeai.com",
+  "apiBase": "https://isometric-backend.payrollbreezeai.com"
 }
 ```
 

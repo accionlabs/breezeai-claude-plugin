@@ -102,8 +102,8 @@ inventory in context; it reads a single summary line back from each sub-agent.
 2. If missing or incomplete → tell the user to run `/breeze:project setup`.
 3. Extract `projectUuid`. Cache it.
 4. **Resolve URLs** from `breeze.config.json` (plugin root), overridable per-project via `.breeze.json`:
-   - `apiBase` — Breeze backend host (e.g. `https://isometric-backend.accionbreeze.com`)
-   - `uiBaseUrl` — Breeze UI host (e.g. `https://ai.accionbreeze.com`)
+   - `apiBase` — Breeze backend host (e.g. `https://isometric-backend.payrollbreezeai.com`)
+   - `uiBaseUrl` — Breeze UI host (e.g. `https://ai.payrollbreezeai.com`)
 
    See `CLAUDE.md` → "Service URLs" for the canonical rule. Throughout this skill, `<apiBase>` and `<uiBaseUrl>` are placeholders the parent substitutes at runtime — never hardcode literal hosts.
 
