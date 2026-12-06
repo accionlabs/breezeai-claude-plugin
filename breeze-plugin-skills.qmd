@@ -62,7 +62,7 @@ breeze-plugin/
 | `Functional_Graph_Search` | search, update-graph, requirements, design |
 | `Code_Graph_Search` | search, codegen, architecture |
 | `Get_Code_Nodes_By_Label` | search, codegen, architecture, impact-analysis, backend functional extraction |
-| `Documents` | requirements, design, architecture, validate-graph |
+| `Search_Documents` | requirements, design, architecture, validate-graph |
 | `Get_complete_functional_graph` | generate-doc, validate-graph |
 | `Get_all_personas` | search, update-graph, requirements |
 | `Get_all_outcomes_for_a_persona_id` | search, update-graph, requirements |
@@ -272,7 +272,7 @@ Examples: "find auth middleware", "where is validation"
 Examples: "find code for payment processing"
 
 **Raw requirements, formulas:**
-→ `Documents`
+→ `Search_Documents`
 Examples: "NAV tolerance threshold", "acceptance criteria for X"
 
 ## Search Priority
@@ -583,7 +583,7 @@ Get_all_personas → Get_all_outcomes → Get_all_scenarios.
 
 ### 2. Search Source Documents
 
-Call `Documents` to find related raw requirement text, acceptance
+Call `Search_Documents` to find related raw requirement text, acceptance
 criteria, formulas, and threshold values.
 
 ### 3. Identify Gaps
@@ -682,7 +682,7 @@ Call `Get_all_personas` → drill down to check existing mapping.
 
 ### 4. Cross-Reference Documents
 
-Call `Documents` to find related requirement text.
+Call `Search_Documents` to find related requirement text.
 
 ### 5. Identify Gaps & Recommend
 
@@ -761,7 +761,7 @@ and method implementations.
 
 ### 2. Search Documents
 
-Call `Documents` for architecture docs, design decisions,
+Call `Search_Documents` for architecture docs, design decisions,
 constraints, ADRs.
 
 ### 3. Map to Functional Capabilities
@@ -859,7 +859,7 @@ See `skills/validate-graph/SKILL.md` for the full content.
 - Persona quality (bloated, thin, forbidden names)
 - Cross-persona overlap
 
-**Tools used:** `Get_complete_functional_graph`, `Documents`, `Call_Update_Functional_Node_`
+**Tools used:** `Get_complete_functional_graph`, `Search_Documents`, `Call_Update_Functional_Node_`
 
 ---
 

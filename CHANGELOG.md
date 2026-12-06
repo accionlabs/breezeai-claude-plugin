@@ -10,6 +10,26 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.15.0] — 2026-12-06
+
+### Added
+- `onboard-documents` (new skill): builds the graphs from requirement documents taken from any source — a local
+  folder, a Confluence space or page tree, a Jira epic or JQL, Drive, SharePoint, URLs, or anything an MCP server
+  reads. Each item is fetched as Markdown with a link back to its source; `scripts/docs_plan.py` gives readiness hints
+  (advice only, nothing blocks, grouped by kind) (acceptance criteria, explicit values, tables without columns, name patterns such as
+  `dlq:<consumer>` or `rpt_*`, size, summary documents, near-duplicates), plans the order, graphs per document,
+  exclusions and splits, and keeps a resumable plan in `.breeze/documents/plan.json`. Then it uploads
+  (`Manage_Document`), starts one run per document (`Manage_Document_Runs`), polls and retries, audits the result
+  (empty tables, pattern names, duplicates, uncited graphs) and re-runs only the gaps. On the reference set (193
+  insurance tickets) the check catches every document that lost columns or values in a run without it.
+
+### Changed
+- Document tools renamed in every skill, to match the Breeze MCP server: `Documents` → `Search_Documents`,
+  `Upload_Document` → `Manage_Document` (`action="upload"`), `Get_Document_Status` → `List_Documents`. The old
+  names keep working for one release.
+- `onboard-project` P1b sends documents to `/breeze:onboard-documents` (with `--upload-only` when they should only be
+  searchable).
+
 ## [3.14.1] — 2026-12-01
 
 ### Fixed

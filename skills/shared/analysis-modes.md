@@ -38,7 +38,7 @@ Questions:    - <question for the product owner or architect>
 
 ## Rules for both modes
 
-- Read-only tools only in report mode: searches, `Get_*` listings, `Documents`, Jira *reads*.
+- Read-only tools only in report mode: searches, `Get_*` listings, `Search_Documents`, Jira *reads*.
 - Never ask the clarification loop's questions *and* write in the same turn: finish the questions, show the
   report, then (write mode) ask for the go-ahead to write.
 - When the layer is empty for the project (no design graph, no architecture graph), say so — "nothing found" is

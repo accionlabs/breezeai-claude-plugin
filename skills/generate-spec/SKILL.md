@@ -58,7 +58,7 @@ layer gives **Can't tell**, never **Not found**.
 | Input | What to do |
 |---|---|
 | **Jira key or URL** (`PAY-482`, `…/browse/PAY-482`) | **Refinement mode.** Fetch the ticket with the Atlassian MCP (`getJiraIssue`): summary, description, acceptance criteria, issue type, status, labels, components, comments, linked issues, parent/epic and child issues. Keep the original description verbatim — it is preserved on write-back (Step 6). If the Atlassian MCP is not connected, ask the user to paste the ticket. |
-| **Text, a pasted spec, or a document** | **Drafting mode.** Use it as the requirement. For a document already uploaded to the project, use `Documents` to read the relevant section. |
+| **Text, a pasted spec, or a document** | **Drafting mode.** Use it as the requirement. For a document already uploaded to the project, use `Search_Documents` to read the relevant section. |
 | **Images, Figma, screenshots** | Run `/breeze:visual-to-text` first, then pass its stories here. Say so and stop. |
 
 **Issue type.** Take it from the ticket, or ask in drafting mode: **Story** (user-facing behaviour), **Task**

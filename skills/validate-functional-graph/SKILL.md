@@ -39,10 +39,10 @@ Determine the source baseline to validate against. The user may:
 - Write this to `sources.json` in the project root
 
 **B. Not provide source documents:**
-- Use `Documents` MCP to search for the project's requirement structure
+- Use `Search_Documents` MCP to search for the project's requirement structure
   with broad queries (e.g., "all epics user stories features requirements")
 - Extract key terms and build the same `sources.json` format
-- If `Documents` returns nothing useful, skip this step — the script
+- If `Search_Documents` returns nothing useful, skip this step — the script
   will still run all structural checks
 
 **C. Sources already exist:**
@@ -154,7 +154,7 @@ If yes, for each fix type:
 
 - **Empty nodes:** Ask whether to populate with steps/actions or remove
 - **Duplicates:** Ask whether to merge or differentiate names
-- **Missing descriptions:** Generate descriptions using `Documents` MCP
+- **Missing descriptions:** Generate descriptions using `Search_Documents` MCP
   for business logic detail, then `Call_Update_Functional_Node_`
 - **UI-verb violations:** Propose platform-agnostic rewrites, then
   `Call_Update_Functional_Node_`

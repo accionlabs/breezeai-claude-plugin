@@ -39,7 +39,7 @@ If the input is text-based, accept it in any of the following formats:
 
 **B. Document or specification text** (pasted text, PDF reference, uploaded doc)
 - Extract functional intents from the document text
-- Use `Documents` MCP to find related source material in the project
+- Use `Search_Documents` MCP to find related source material in the project
 
 **C. Source code** (file paths, code snippets, class/method references)
 - Use `Code_Graph_Search` and `Get_Code_Nodes_By_Label` (label `File`, filtered by `path` + `codeOntologyId` or `id`, `children=true`) to understand the code
