@@ -15,8 +15,8 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 ### Added
 - `onboard-documents` (new skill): builds the graphs from requirement documents taken from any source — a local
   folder, a Confluence space or page tree, a Jira epic or JQL, Drive, SharePoint, URLs, or anything an MCP server
-  reads. Each item is fetched as Markdown with a link back to its source; `scripts/docs_plan.py` checks it against a
-  readiness checklist (acceptance criteria, explicit values, tables without columns, name patterns such as
+  reads. Each item is fetched as Markdown with a link back to its source; `scripts/docs_plan.py` gives readiness hints
+  (advice only, nothing blocks, grouped by kind) (acceptance criteria, explicit values, tables without columns, name patterns such as
   `dlq:<consumer>` or `rpt_*`, size, summary documents, near-duplicates), plans the order, graphs per document,
   exclusions and splits, and keeps a resumable plan in `.breeze/documents/plan.json`. Then it uploads
   (`Manage_Document`), starts one run per document (`Manage_Document_Runs`), polls and retries, audits the result

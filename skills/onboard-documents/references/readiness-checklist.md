@@ -1,7 +1,8 @@
 # Readiness checklist for documents
 
-What makes a document turn into an accurate graph. `scripts/docs_plan.py check` tests the items marked
-**(checked)**; the rest are for the user when fixing a document.
+What makes a document turn into an accurate graph. These are hints, not rules: documents that miss some
+of them still build, just with less detail. `scripts/docs_plan.py check` gives a hint for the items marked
+**(checked)**; the rest are for the user when improving a document.
 
 ## Content
 

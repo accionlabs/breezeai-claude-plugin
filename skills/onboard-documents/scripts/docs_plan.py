@@ -4,10 +4,10 @@
 Stdlib only. The plan lives in <workspace>/.breeze/documents/plan.json; every command reads and rewrites it, so a
 stopped run continues from where it was.
 
-  check <folder|file>...   type each document, check it against the readiness checklist, suggest graphs,
+  check <folder|file>...   type each document, give readiness hints (advice only: nothing blocks), suggest graphs,
                            exclusions, splits and an order; add it to the plan (existing entries keep their
                            upload / run state unless the file changed)
-  show [--all]             the plan as a table: included documents in order, then excluded ones
+  show [--all] [--hints]   the plan as a table (included documents in order), then hints grouped by kind
   set <key> field=value... record a step's result (documentId, runId, status, include, graphs, order, note, ...)
   next <stage>             keys of included documents still waiting for a stage: upload | index | run | audit
   split <key>              split a large Markdown document at its level-2 headings into <name>--NN.md files
@@ -123,10 +123,10 @@ def shingles(text: str) -> set:
 
 
 def check_text(name: str, text: str) -> dict:
-    """Readiness of one text document: its kind, the issues found, and the graphs to build from it."""
+    """Readiness of one text document: its kind, hints to improve it (advice, never a blocker), and the graphs."""
     kind = kind_of(name, text)
     chars = len(text)
-    issues: list[str] = []
+    hints: list[str] = []
     ac_section = bool(AC_HEADING.search(text))
     numbered = len(NUMBERED.findall(text))
     gwt = len(GWT.findall(text))
@@ -142,22 +142,22 @@ def check_text(name: str, text: str) -> dict:
     user = len(USER_TERMS.findall(text))
 
     if kind in SUMMARY_KINDS:
-        issues.append(f"{kind}: usually repeats other documents; exclude it or keep it as context only")
+        hints.append(f"{kind}: usually repeats other documents, so excluded by default (include it with set <key> include=true)")
     if chars > SPLIT_CHARS:
-        issues.append(f"large ({chars // 1000}k chars): values get lost; split it by section")
+        hints.append(f"large ({chars // 1000}k chars): some values may get lost; splitting by section usually helps")
     if chars < SMALL_CHARS:
-        issues.append("very short: little to build from")
+        hints.append("very short: there may be little to build from")
     if kind in ("story", "spec") and not (ac_section or gwt) and numbered < 3:
-        issues.append("no acceptance criteria: add numbered criteria (one rule per line)")
+        hints.append("no acceptance criteria found: numbered criteria (one rule per line) give more precise scenarios")
     if kind in ("story", "spec", "contract") and values == 0 and chars > 1500:
-        issues.append("no explicit values: write limits, amounts and times as numbers (e.g. 3 attempts, 15 minutes)")
+        hints.append("few explicit values: limits, amounts and times written as numbers (3 attempts, 15 minutes) are kept exactly")
     if placeholders:
-        issues.append("open items or name patterns: " + ", ".join(placeholders)
-                      + " (fill in, or name the concrete ones: a pattern becomes a node named after it)")
+        hints.append("open items or name patterns: " + ", ".join(placeholders)
+                     + " (if these name real things, list the concrete ones; a pattern may become a node named after it)")
     if wildcards:
-        issues.append("wildcard names: " + ", ".join(wildcards) + " (name each real table, topic or job)")
+        hints.append("wildcard names: " + ", ".join(wildcards) + " (naming each real table, topic or job avoids a node called after the pattern)")
     if tables and not has_columns:
-        issues.append("tables without columns: " + ", ".join(tables[:6]) + " (list each table's columns and types)")
+        hints.append("tables without columns: " + ", ".join(tables[:6]) + " (listing columns fills the schema; otherwise the table is created empty)")
 
     graphs = []
     # Functional for every story, spec and contract; a pure data model only when it also states behaviour.
@@ -172,7 +172,7 @@ def check_text(name: str, text: str) -> dict:
     return {
         "kind": kind,
         "chars": chars,
-        "issues": issues,
+        "hints": hints,
         "graphs": graphs,
         "include": kind not in SUMMARY_KINDS and chars >= SMALL_CHARS,
         "signals": {"criteria": numbered + gwt, "values": values, "tables": tables[:20], "arch_terms": arch,
@@ -211,7 +211,7 @@ def cmd_check(args) -> None:
             entry.update(check_text(f.name, text))
             entry["source"] = front_matter(text)
         else:
-            entry.update({"kind": "binary", "chars": None, "issues": ["not text: uploaded as is, not checked"],
+            entry.update({"kind": "binary", "chars": None, "hints": ["not text: uploaded as is, not checked"],
                           "graphs": ["functional"], "include": True, "signals": {}})
         if old and old.get("sha") == digest:
             # Unchanged: keep the user's decisions and the upload / run state.
@@ -235,9 +235,9 @@ def cmd_check(args) -> None:
             if overlap > 0.6:
                 small = a if len(sh[a]) <= len(sh[b]) else b
                 other = b if small == a else a
-                msg = f"mostly repeats {docs[other]['fileName']} ({overlap:.0%}): exclude one"
-                if msg not in docs[small]["issues"]:
-                    docs[small]["issues"].append(msg)
+                msg = f"mostly repeats {docs[other]['fileName']} ({overlap:.0%}): building both may duplicate nodes"
+                if msg not in docs[small]["hints"]:
+                    docs[small]["hints"].append(msg)
 
     # Order: foundation documents first, then the rest by name (ticket numbers in natural order).
     ranked = sorted(docs.values(), key=lambda d: (d.get("kind") not in FOUNDATION_KINDS, natural_key(d["fileName"])))
@@ -247,29 +247,42 @@ def cmd_check(args) -> None:
     show(plan, all_docs=False)
 
 
-def show(plan: dict, all_docs: bool) -> None:
+def show(plan: dict, all_docs: bool, show_all_hints: bool = False) -> None:
     docs = sorted(plan["docs"].items(), key=lambda kv: (not kv[1].get("include"), kv[1].get("order", 0)))
     inc = [d for _, d in docs if d.get("include")]
     print(f"{len(inc)} included / {len(docs) - len(inc)} excluded; plan: {PLAN}")
-    print(f"{'#':>3}  {'key':40}  {'kind':10} {'size':>6}  {'graphs':28} {'doc':>7} {'run':12} issues")
+    print(f"{'#':>3}  {'key':40}  {'kind':10} {'size':>6}  {'graphs':28} {'doc':>7} {'run':12} hints")
     for key, d in docs:
         if not d.get("include") and not all_docs:
             continue
         size = f"{(d.get('chars') or 0) // 1000}k" if d.get("chars") else "-"
         print(f"{d.get('order', ''):>3}  {key[-40:]:40}  {d.get('kind', ''):10} {size:>6}  "
               f"{'+'.join(d.get('graphs', [])):28} {str(d.get('documentId') or '-'):>7} "
-              f"{(d.get('runStatus') or '-')[:12]:12} {len(d.get('issues', []))}")
+              f"{(d.get('runStatus') or '-')[:12]:12} {len(d.get('hints', []))}")
     if not all_docs:
         excluded = [d["fileName"] for _, d in docs if not d.get("include")]
         if excluded:
             print("excluded:", ", ".join(excluded[:30]) + (" ..." if len(excluded) > 30 else ""))
-    issues = [(k, i) for k, d in docs if d.get("include") for i in d.get("issues", [])]
-    if issues:
-        print("\nissues:")
-        for k, i in issues[:80]:
+    hints = [(k, i) for k, d in docs if d.get("include") for i in d.get("hints", [])]
+    if hints:
+        # Grouped by kind with a few examples: a list per document buries the few that matter.
+        groups: dict[str, list[tuple[str, str]]] = {}
+        for k, i in hints:
+            groups.setdefault(re.split(r"[:(]", i, 1)[0].strip(), []).append((k, i))
+        print("\nhints (advice only, nothing blocks: fix what is worth fixing, or go ahead):")
+        # The kinds that cost the most in the reference run first, then by how many documents have them.
+        first = ["tables without columns", "large", "wildcard names", "open items or name patterns", "mostly repeats"]
+        rank = lambda kind: next((n for n, f in enumerate(first) if kind.startswith(f)), len(first))
+        for kind, items in sorted(groups.items(), key=lambda g: (rank(g[0]), -len(g[1]))):
+            print(f"  {kind}: {len(items)} document(s)")
+            for k, i in items[:3]:
+                detail = i.split(":", 1)[1].strip() if ":" in i else ""
+                print(f"    - {Path(k).name}" + (f": {detail[:110]}" if detail else ""))
+            if len(items) > 3:
+                print(f"    ... {len(items) - 3} more (show --hints lists every one)")
+    if show_all_hints:
+        for k, i in hints:
             print(f"  {Path(k).name}: {i}")
-        if len(issues) > 80:
-            print(f"  ... {len(issues) - 80} more (plan.json has them all)")
 
 
 def cmd_set(args) -> None:
@@ -339,7 +352,8 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check"); c.add_argument("paths", nargs="+"); c.set_defaults(fn=cmd_check)
     s = sub.add_parser("show"); s.add_argument("--all", action="store_true")
-    s.set_defaults(fn=lambda a: show(load(), a.all))
+    s.add_argument("--hints", action="store_true", help="list every hint, one per line")
+    s.set_defaults(fn=lambda a: show(load(), a.all, a.hints))
     st = sub.add_parser("set"); st.add_argument("key"); st.add_argument("pairs", nargs="+"); st.set_defaults(fn=cmd_set)
     nx = sub.add_parser("next"); nx.add_argument("stage", choices=sorted(STAGES)); nx.set_defaults(fn=cmd_next)
     sp = sub.add_parser("split"); sp.add_argument("key"); sp.set_defaults(fn=cmd_split)

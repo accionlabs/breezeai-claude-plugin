@@ -4,7 +4,7 @@ description: >
   Build the Breeze functional, design and architecture graphs from requirement documents — a local
   folder, a Confluence space or page tree, a Jira project or epic, Google Drive / SharePoint, URLs, or
   any source an MCP server or API can read. Fetches each item as Markdown (keeping a link back to its
-  source), checks every document against a readiness checklist (acceptance criteria, explicit values,
+  source), gives readiness hints for every document (acceptance criteria, explicit values,
   table columns, name patterns, size), plans the order, the graphs per document, exclusions (epics,
   READMEs, summaries) and splits, uploads, starts one generation run per document, polls and retries,
   then audits the result (empty tables, pattern names, duplicates, uncited nodes) and re-runs only the
@@ -20,13 +20,13 @@ Turns a set of requirement documents into graphs, the way a careful person would
 
 ```
 Step 1  Source     fetch every item (local / Confluence / Jira / Drive / URL / any MCP) → Markdown files
-Step 2  Check      readiness checklist per document → issues table          (gate G1: fix or accept)
+Step 2  Check      readiness hints per document (advice, never a blocker)   (gate G1: go ahead or fix some)
 Step 3  Plan       order, graphs per document, exclusions, splits            (gate G2: approve)
 Step 4  Upload     Manage_Document upload, then wait for indexing (List_Documents)
 Step 5  Run        Manage_Document_Runs start, in plan order; poll; retry errors once
 Step 6  Audit      empty tables, pattern names, duplicates, uncited nodes → re-run only the gaps
 Step 7  Coverage   sample documents: their criteria and values vs the graph → % covered
-Step 8  Report     counts, time, coverage, issues left, next steps
+Step 8  Report     counts, time, coverage, hints left, next steps
 ```
 
 The helper `scripts/docs_plan.py` (stdlib Python) keeps the plan: run it as
@@ -34,8 +34,8 @@ The helper `scripts/docs_plan.py` (stdlib Python) keeps the plan: run it as
 
 | Command | What it does |
 |---|---|
-| `check <folder|files>…` | Types each document, runs the readiness checklist, suggests graphs, exclusions and order; adds it to the plan. A file that changed since its upload is marked for re-upload. |
-| `show [--all]` | The plan as a table, then the issues. |
+| `check <folder|files>…` | Types each document, gives readiness hints, suggests graphs, exclusions and order; adds it to the plan. A file that changed since its upload is marked for re-upload. |
+| `show [--all]` | The plan as a table, then the hints. |
 | `set <key> field=value…` | Records a result: `documentId`, `indexing`, `runId`, `runStatus`, `include`, `graphs`, `order`, `audit`, `note`. |
 | `next upload|index|run|audit` | The documents still waiting for that stage, in order (one JSON line each). |
 | `split <key>` | Splits a large Markdown file at its `##` headings; the parts replace it in the plan. |
@@ -52,7 +52,7 @@ Project-bound: resolve the project per `CLAUDE.md` at the plugin root and announ
 
 | Gate | Interactive: show and ask | `--autonomous` |
 |---|---|---|
-| **G1 Readiness** (Step 2) | The issues table; the user fixes documents, accepts them as they are, or excludes them | Accept; exclude only summary documents |
+| **G1 Readiness** (Step 2) | The hints, grouped; the user goes ahead, or fixes the documents they think worth it | Go ahead; summary documents stay excluded |
 | **G2 Plan** (Step 3) | Order, graphs per document, exclusions, splits, `auto_apply` | Take the suggestions; `auto_apply` only if `--auto-apply` was given |
 | **G3 Re-runs** (Step 6) | The gaps found and the documents to re-run | Re-run each gap once |
 
@@ -93,20 +93,23 @@ A source that needs a login the session doesn't have: tell the user which MCP se
 python3 <skill dir>/scripts/docs_plan.py check .breeze/documents/source   # or the local folder / files
 ```
 
-It applies [references/readiness-checklist.md](references/readiness-checklist.md) and lists, per document:
+It applies [references/readiness-checklist.md](references/readiness-checklist.md) and gives **hints**
+per document. Hints are advice, never a blocker: documents are written for people, not for this check,
+and most build fine as they are. The hints point at what is likely to be lost:
 
-- **summary documents** (epics, READMEs, appendices, indexes): excluded, because they repeat other
-  documents and create duplicate nodes;
+- **summary documents** (epics, READMEs, appendices, indexes): excluded by default because they repeat
+  other documents and create duplicate nodes; include one with `set <key> include=true`;
 - **near-duplicates** (one document mostly inside another);
-- **large** documents (over ~20k characters): many values get lost, so split them (`split <key>`);
-- **no acceptance criteria**, **no explicit values**;
-- **open items and name patterns** (`TBD`, `<consumer>`, `rpt_*`): the graph gets a node literally named
-  after the pattern;
-- **tables without columns**: the table is created with no columns.
+- **large** documents (over ~20k characters): some values may get lost; `split <key>` usually helps;
+- **no acceptance criteria found**, **few explicit values**;
+- **open items and name patterns** (`TBD`, `<consumer>`, `rpt_*`): a pattern may become a node named after
+  it. Many are harmless (a parameter in a URL, a format like `<locale>`): judge them, don't chase them all;
+- **tables without columns**: the table would be created with no columns.
 
-Show the issues as one table (gate **G1**). The user fixes the documents (re-run `check`), accepts them,
-or excludes them (`set <key> include=false`). Fixing beats accepting: every issue above lowered the
-scores of the reference run (see "Expected results").
+Show the hints grouped by kind, with counts and two or three examples each, not one line per document
+(gate **G1**). Then go ahead unless the user wants to fix some first (re-run `check` after). The ones
+most worth fixing are tables without columns, very large documents and real name patterns: those
+lowered the reference run's scores (see "Expected results").
 
 ## Step 3 — Plan
 
@@ -174,7 +177,7 @@ Record `set <key> audit=ok` or `audit="<what was wrong>"`.
 
 ## Step 7 — Coverage
 
-For a sample of documents (default 5, plus every document with issues from Step 2), list the document's
+For a sample of documents (default 5, plus a few documents with hints from Step 2), list the document's
 acceptance criteria and explicit values, then check each one against the graph
 (`Functional_Graph_Search`, the document's nodes via `Search_Documents document_id=<id>` for its text, and
 the architecture/schema tools for tables and services):
@@ -187,7 +190,7 @@ Completeness = (covered + ½ partial) / items. Name every partial and missed ite
 
 ## Step 8 — Report
 
-Documents found / excluded / uploaded / run (applied, review, error), graphs built, time taken, issues
+Documents found / excluded / uploaded / run (applied, review, error), graphs built, time taken, hints
 left, coverage, and the documents to fix and re-run. Then point to `/breeze:validate-functional-graph`,
 `/breeze:generate-design-from-ui` (when a UI exists) and `/breeze:search`.
 
@@ -201,7 +204,7 @@ at a time with this flow by hand. 26 documents were graded item by item.
 | Functional | 99% (96% on a strict check of every value) | 97% |
 | Architecture | 82% | 94% |
 
-The losses came from what Step 2 now catches: tables named without columns (37 of 101 tables empty), a
+The losses came from what the Step 2 hints now point at: tables named without columns (37 of 101 tables empty), a
 36k-character shared contract (74% on the strict check), and name patterns saved as real nodes
 (`dlq:<consumer>`, `rpt_*`). Stories with numbered acceptance criteria scored 99–100%.
 
