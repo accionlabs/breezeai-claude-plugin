@@ -250,7 +250,7 @@ For generating code for a specific feature, scenario, or user story.
 
 ### A3. REFERENCE — Get business rules
 
-- Call `Documents` for formulas, thresholds, validation rules
+- Call `Search_Documents` for formulas, thresholds, validation rules
 - This gives you the CONSTRAINTS: exact rules the code must enforce
 
 ### A4. GENERATE — Write code
@@ -396,7 +396,7 @@ reference. These drive:
 
 ### B6. DATA — Build dummy payloads from source documents
 
-Call `Documents` with broad queries to find:
+Call `Search_Documents` with broad queries to find:
 - Sample data values (prices, dates, amounts, names)
 - Business rules (thresholds, formulas, materiality levels)
 - Validation rules and error messages
@@ -636,7 +636,7 @@ to extract:
 
 ### C6. REFERENCE — Get constraints from documents
 
-Call `Documents` for:
+Call `Search_Documents` for:
 - Database schema requirements
 - API contract specifications
 - Business rule formulas and thresholds

@@ -427,7 +427,7 @@ def run_checks(graph, sources=None):
     else:
         report["checks"]["source_coverage"] = {
             "severity": "N/A",
-            "note": "No sources file provided. Use --sources <file.json> or let Claude check via Documents MCP.",
+            "note": "No sources file provided. Use --sources <file.json> or let Claude check via Search_Documents MCP.",
         }
 
     # === OVERALL SCORE ===
