@@ -148,9 +148,8 @@ record `set <key> indexing=done` (or `error` with the `indexingMessage`, and sto
 Start the documents from `next run` with `Manage_Document_Runs` `action="start"`, in plan order, in
 batches of up to 25 (`documents=[{"document_id": …, "graphs": […]}]`, `auto_apply` from G2). The project
 processes runs one at a time, so batching only saves calls. Record each `runId` and `runStatus`.
-Runs need a Breeze SSO login (the plugin's normal sign-in). On an API-key connection the tool says so:
-then stop after Step 4 and ask the user to start the runs from the Documents page in the Breeze UI, and
-continue with Step 6 once they are done.
+Runs are started as the signed-in user (SSO or personal API key), who needs the Owner or Admin role on
+the project; a refusal means they don't have it: ask a project Owner to start the runs or grant the role.
 
 Poll `action="status"` with the open `run_ids` every 60 s; record each final state:
 
