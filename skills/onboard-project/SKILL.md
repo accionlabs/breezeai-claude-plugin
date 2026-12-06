@@ -204,9 +204,10 @@ Record results in the plan; stop only on hard failures.
   payload over REST. Record which steps use the fallback.
 - **Missing inputs to flag now:** no UI code (design will be skipped); no DDL / migrations (schema will
   be derived from ORM mappings or missing); unsupported languages; pipelines/IaC not in any repo.
-- **Documents (optional, P1b):** if the user has specs, BRDs or runbooks, upload them with
-  `Upload_Document` and poll `Get_Document_Status` until indexed; record them in the plan so
-  `analyze-functional` and `impact-analysis` can use them.
+- **Documents (optional, P1b):** if the user has specs, BRDs, runbooks, Confluence pages or Jira
+  epics, run `/breeze:onboard-documents` on them. To have them only searchable (no graphs built from
+  them), use its `--upload-only` mode. Record them in the plan so `analyze-functional` and
+  `impact-analysis` can use them.
 
 ## P1 — Code graph
 
