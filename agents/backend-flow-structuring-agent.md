@@ -600,7 +600,7 @@ The payload travels **disk → script → HTTP**, never as a tool-call argument,
 
 ```bash
 if [[ -n "$VALIDATORS_PATH" && -f "$VALIDATORS_PATH/validate.py" ]]; then
-  python3 -c "import json,sys; json.dump({'payload': json.load(open(sys.argv[1]))['payload'], 'project': {'uuid': sys.argv[2], 'name': sys.argv[3]}}, open(sys.argv[4], 'w'))" \
+  python3 -c "import json,sys; json.dump({'payload': json.load(open(sys.argv[1]))['payload'], 'project': {'uuid': sys.argv[2], 'name': sys.argv[3]}, 'skipStepAndAction': False}, open(sys.argv[4], 'w'))" \
     "$OUTPUT_PATH" "$PROJECT_UUID" "$PROJECT_NAME" "/tmp/fn_wrap_$$.json"
   python3 "$VALIDATORS_PATH/validate.py" wrapper < "/tmp/fn_wrap_$$.json" \
     || { echo "FAIL_WRAPPER · payload missing the persona tree — abort"; exit 1; }
