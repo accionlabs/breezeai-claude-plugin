@@ -583,6 +583,11 @@ The script prints ONE JSON line — `{"status", "http", "created", "reused", "re
 never prints the key. It dry-runs first (nothing is written if any operation is refused), retries network failures
 (502/503/504, connect timeouts) with the same `batchId`, and exits `0` written · `2` refused · `1` other error.
 
+> **Run it in the foreground and wait for the JSON line** (Bash timeout ≥ 300000 ms). Never start it in the
+> background, never return your summary line before `RESULT` is in hand: a returned agent whose write is still in
+> flight leaves the parent unable to tell whether the payload landed. If the tool call itself times out, run the
+> same command again — an identical payload replays (`replayed: true`) or reuses, it never writes twice.
+
 ### Step 3 — Handle the result
 
 | Exit | Action |

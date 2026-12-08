@@ -43,7 +43,7 @@ The parent will pass a structured block in the `prompt` argument with these fiel
 ```
 PERSONA:               <System | External System>     # mechanical — DO NOT infer a human role, DO NOT change
 ENTRY_POINT:
-  kind:                <REST | GraphQL | Queue | Lambda> # the EP type (Lambda for standalone AWS Lambda handlers)
+  kind:                <REST | GraphQL | Queue | Lambda | MCP> # the EP type (Lambda for standalone AWS Lambda handlers; MCP for an MCP server tool)
   httpMethod:          <GET | POST | ... | null>       # REST only
   url:                 <absolute route or null>        # REST only, e.g. "/v2/search/projects/export-email/xls"
   operation:           <GraphQL operation name or null># e.g. "projectById"
@@ -93,6 +93,11 @@ VALIDATORS_PATH:       <absolute path>               # directory containing vali
 If `EXISTING_NEIGHBORHOOD.outcomes` is empty, the graph has nothing similar yet — proceed fresh.
 
 ---
+
+**`kind: MCP`** — an MCP server tool called by AI clients. `operation` is the tool name. Treat it as an operation an
+outside client calls: its input-schema fields are the request fields, the inbound `apis[]` record is
+`{ "method": "MCP", "type": "MCP", "url": "mcp://<tool name>" }`, and the REST/service calls the tool makes are its
+side effects (outbound Apis), traced into the code that handles them. Persona is `External System`.
 
 ## Persona is mechanical — never derive a human role
 
@@ -618,6 +623,11 @@ EXIT=$?
 The script prints ONE JSON line — `{"status", "http", "created", "reused", "replayed", "ops", "problems"}` — and
 never prints the key. It dry-runs first (nothing is written if any operation is refused), retries network failures
 (502/503/504, connect timeouts) with the same `batchId`, and exits `0` written · `2` refused · `1` other error.
+
+> **Run it in the foreground and wait for the JSON line** (Bash timeout ≥ 300000 ms). Never start it in the
+> background, never return your summary line before `RESULT` is in hand: a returned agent whose write is still in
+> flight leaves the parent unable to tell whether the payload landed. If the tool call itself times out, run the
+> same command again — an identical payload replays (`replayed: true`) or reuses, it never writes twice.
 
 ### Step 3 — Handle the result
 

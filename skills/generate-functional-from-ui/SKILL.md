@@ -64,6 +64,8 @@ structurally in `action.apis[]`.
 - **Existing functional graph** — queried per (EP, persona) for dedup
 - **Optional: `entrypoints.json`** if resuming from a prior session (under `OUTPUT_BASE = <uiRepo>/.breeze-output/`)
 
+- **`--parallel N`** *(optional, default 3, max 8)* — sub-agents in flight at once (rolling pool, lanes by category; see **Parallelism**)
+
 ## Outputs
 
 > **All generated artifacts go under a SINGLE dedicated folder `OUTPUT_BASE = <uiRepo>/.breeze-output/`** — NEVER the repo root (that pollutes the target repo's git status). `mkdir -p` it on first write; add `.breeze-output/` to the **target repo's** `.gitignore`. `OUTPUT_BASE` (a folder) is distinct from `.breeze.json` (the config file).
@@ -108,6 +110,7 @@ structurally in `action.apis[]`.
      1. Compare normalized basenames: lowercase + strip `.`/`-`/`_` from both `targetRepos.frontend`'s basename and each indexed `name`. Pick the first match.
      2. If no normalized match, and only ONE indexed repo exists, use it (sole-repo fast path).
      3. If multiple repos exist with no clear match, ask the user once: "Which indexed repo corresponds to `<basename>`?" with the indexed repo names as options.
+   - **The matched repo must itself be indexed** — not just some repo in the project: its row needs `status: "active"` (or `fileGraphStatus: "active"`) and `fileCount > 0`. If it is still ingesting (`started` / `node_creation` / `relationship_creation` / `creating_embeddings` / `metadata_addition`), poll `Call_List_Repositories_` every 60 s for up to 30 min and say so; if it is `error` or never becomes active, stop and point the user at `/breeze:onboard-repository`. Starting on a half-indexed repo silently drops code citations.
    - Save `targetRepos.frontendCodeOntologyId = <_id>` and `targetRepos.frontendRepoName = <name>` to `.breeze.json` for future runs.
    - Cache both for the per-EP loop. The sub-agent receives them as `CODE_ONTOLOGY_ID` and `INDEXED_REPO_NAME`.
 
@@ -358,7 +361,7 @@ When the target UI app lives in an NX monorepo:
 
 # PER-EP LOOP (per (EP, persona) sub-agent)
 
-For each entry point `ep` in `remaining[]`, **and for each `persona` in `ep.personas[]`**:
+For each entry point `ep` in `remaining[]`, **and for each `persona` in `ep.personas[]`** — one (EP, persona) run each, executed as a rolling pool of up to `--parallel N` sub-agents (default 3; see **Parallelism**):
 
 ## Step 1 — (removed) dedup is now agent-side
 
@@ -425,7 +428,7 @@ only for the small variable input block.
 
 ```
 # Success:
-OK · outcomes: <N> · scenarios: <N> · steps: <N> · actions: <N> · apis: <N> · cgs: <N> · http: 200 · functionalId: <id> · path: <OUTPUT_PATH>
+OK · outcomes: <N> · scenarios: <N> · steps: <N> · actions: <N> · apis: <N> · cgs: <N> · http: 200 · created: <N> · reused: <N> · path: <OUTPUT_PATH>
 
 # Phase 6 (self-validate) failure — agent could not repair after 2 passes:
 FAIL_VALIDATE · errors: <count> · last_check: <schema|rule-a|chain|forbidden|citations> · path: <OUTPUT_PATH>
@@ -433,8 +436,8 @@ FAIL_VALIDATE · errors: <count> · last_check: <schema|rule-a|chain|forbidden|c
 # Phase 7 (write) failure:
 FAIL_WRITE · could not write to <OUTPUT_PATH> · <reason>
 
-# Phase 8 (upsert) failure:
-FAIL_UPSERT · http: <status> · path: <OUTPUT_PATH> · note: <response excerpt>
+# Phase 8 (sync-nodes write) failure:
+FAIL_UPSERT · http: <status> · path: <OUTPUT_PATH> · note: <problems / response excerpt>
 ```
 
 Parse the summary to confirm `path` matches the OUTPUT_PATH you passed in. Branch on the prefix:
@@ -444,9 +447,10 @@ Parse the summary to confirm `path` matches the OUTPUT_PATH you passed in. Branc
 | `OK · ` | Continue to Step 4 (verify) and Step 5 (checkpoint) |
 | `FAIL_VALIDATE` | Record in `entrypoints.failed[]` with `reason: "self-validation"`. Inspect the OUTPUT_PATH file on disk if you need details. Continue to next persona/EP. |
 | `FAIL_WRITE` | Record in `entrypoints.failed[]` with `reason: "write"`. Continue. |
-| `FAIL_UPSERT` | Record in `entrypoints.failed[]` with `reason: "upsert"` and the HTTP status. The OUTPUT_PATH file IS the replay artifact — re-upserting later is a single curl. Continue. |
+| `FAIL_UPSERT` | Record in `entrypoints.failed[]` with `reason: "upsert"` and the HTTP status. The OUTPUT_PATH file IS the replay artifact — re-sending later is one `sync_nodes.py functional` call. Continue. |
+| no summary line / anything else | The agent returned before its write finished (or crashed). If `OUTPUT_PATH` exists, the **parent** sends it once: `BREEZE_API_KEY=… python3 <pluginRoot>/skills/shared/sync/sync_nodes.py functional "$OUTPUT_PATH" --project <uuid> --api-base <apiBase>` — an identical payload replays or reuses, so this never duplicates. `status: ok` → treat as `OK`; otherwise record in `failed[]`. If `OUTPUT_PATH` is missing, re-run the EP once. |
 
-**The parent never runs validators and never POSTs. The agent owns both — that is this skill's contract.**
+**The parent never runs validators and never writes — the agent owns both. The one exception is re-sending a stranded `OUTPUT_PATH` (row above).**
 
 ## Step 4 — Verify (post-upsert sanity check)
 
@@ -497,9 +501,12 @@ For an EP with 3 personas, multiply by 3. Plan multi-session for >20 EPs.
 
 ## Parallelism
 
-The Agent tool supports concurrent sub-agents in one message. Recommended:
-- Up to 3 sub-agents in flight at once
-- Group by EP — finish all personas of EP N before starting EP N+1 (so the EP's `remaining[]` entry is cleared atomically)
+Run the per-EP loop as a **rolling pool**, not fixed batches: keep up to **`PARALLEL`** sub-agents in flight (flag `--parallel N`, default 3, max 8) and start the next EP the moment one returns — a slow EP never holds the others back.
+
+- **Lanes by category.** Split `remaining[]` into `PARALLEL` lanes, each owning whole categories (balance lanes by EP count). EPs that land on the same Outcome then run one after another in the same lane and read each other's Outcome, instead of racing to mint two names for it. Different personas never collide (Outcome is scoped by persona).
+- **Writes are safe under any width.** Every write goes through sync-nodes in one transaction with `ifExists: "reuse"` and a payload-derived `batchId`: a same-name node under the same parent is reused, a resend replays. The only parallel risk left is two *different* names for one capability — handled by the lanes and the reconciliation pass.
+- Watch machine memory and the backend; drop `PARALLEL` if either struggles. Measured Dec 2026 on 553 runs: 14 sub-agents at once used ~3 GB, backend unaffected.
+- Checkpoint after each returned EP (Step 5), so a stop leaves `remaining[]` exact; on resume rebuild the lanes from `remaining[]`.
 
 > ⚠️ **Parallel-dedup race (known limitation).** Each sub-agent builds its dedup neighborhood by reading the LIVE graph *before* it writes. Concurrent siblings therefore read a pre-write snapshot and cannot see each other's about-to-be-created nodes. With the OUTCOME-ONLY inline dedup model (shared `core.md` §2), the only thing at risk is **Outcome-name convergence** — two siblings may mint slightly-different names for the same capability (e.g. "Monitor Project Progress" vs "Monitor Project Status"). Two mitigations, apply at least one:
 > 1. **Serialize shared-Outcome work** — when several personas of one EP (or several EPs) will land on the same capability/Outcome, run them sequentially rather than concurrently so the later ones read the earlier one's Outcome.

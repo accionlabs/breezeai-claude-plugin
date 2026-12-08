@@ -925,6 +925,11 @@ RESULT=$(BREEZE_API_KEY="$API_KEY" python3 "$SYNC_SCRIPT" design "$SCN_FILE" \
 EXIT=$?
 ```
 
+> **Run it in the foreground and wait for the JSON line** (Bash timeout ≥ 300000 ms). Never start it in the
+> background, never return your summary line before `RESULT` is in hand: a returned agent whose write is still in
+> flight leaves the parent unable to tell whether the payload landed. If the tool call itself times out, run the
+> same command again — an identical payload replays (`replayed: true`) or reuses, it never writes twice.
+
 The script turns the tree into sync-nodes operations in ONE transaction: every create carries
 `ifExists: "reuse"`, so a Flow / Page / Component that already exists in the project with the same name +
 platform is **reused** (linked, its empty fields filled) — that is how shared components are found across

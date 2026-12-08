@@ -136,6 +136,20 @@ Read `references/source-discovery.md` first.
 > Large sources: extract incrementally and checkpoint. Your context should hold the
 > **inventory**, not the raw source text.
 
+### Several repos → one inventory sub-agent per repo
+
+For a multi-repo estate (more than ~2 repos, or any repo too big to read in one context), fan Phases 1, 3 and 4 out:
+one sub-agent per repo, all in parallel, each writing `.breeze/architecture/inv_<repo>.json`
+(`{repo, nodes[], links[], emptyLayers{}, notes}` — every node with layer, name, description, key fields,
+technologies, evidence `file:line`, and that repo's `code_ontology_id`) and returning one line. Give each one a single
+sentence on what every other repo is, so it can name cross-repo references ("calls the Backend API", "publishes to
+queue X") consistently. The parent (or one merge sub-agent) then runs Phase 3 across the files: the same component
+seen from several repos becomes ONE node — a service described by its code AND by the IaC/Helm that deploys it, a
+queue named by producer, consumer and Terraform, a database used by several services. Prefer the deployed name from
+IaC, keep the richest description, union technologies, keep the `code_ontology_id` of the implementing repo, and list
+conflicts as divergences for Phase 7. Everything after that (Phases 5–9) runs once, and Phase 8 is still ONE
+sync-nodes write for the whole estate.
+
 ## Phase 2 — Read existing state (parallel)
 
 - `Get_All_architecture_Graph(projectUuid)` — record root `architecturalId`; group existing
