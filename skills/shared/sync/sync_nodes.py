@@ -36,6 +36,7 @@ import argparse
 import hashlib
 import json
 import os
+import socket
 import sys
 import time
 import urllib.error
@@ -192,6 +193,45 @@ def ready_ops(body):
 
 
 # ── transport ────────────────────────────────────────────────────────────────────────────────────
+
+# A load balancer publishes several addresses; when one does not answer, Python's default connect waits the full
+# request timeout on it before trying the next (seen Dec 2026: one of three ALB IPs dead from a client network ->
+# every write stalled 30-120 s). Give each address a short connect window, then the full timeout for the request.
+_CONNECT_TIMEOUT = float(os.environ.get("BREEZE_CONNECT_TIMEOUT", "5"))
+_orig_create_connection = socket.create_connection
+_fails = {}   # address -> connect failures in this run; fewest first
+
+
+def _create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, **kw):
+    host, port = address
+    last = None
+    infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    infos.sort(key=lambda i: _fails.get(i[4][0], 0))
+    for family, socktype, proto, _, sa in infos:
+        sock = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            sock.settimeout(_CONNECT_TIMEOUT)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sa)
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                sock.settimeout(timeout)
+            else:
+                sock.settimeout(None)
+            return sock
+        except OSError as e:
+            last = e
+            _fails[sa[0]] = _fails.get(sa[0], 0) + 1
+            if sock is not None:
+                sock.close()
+    if last is not None:
+        raise last
+    return _orig_create_connection(address, timeout, source_address)
+
+
+socket.create_connection = _create_connection
+
 
 def post(url, body, key, timeout=120):
     data = json.dumps(body).encode()
