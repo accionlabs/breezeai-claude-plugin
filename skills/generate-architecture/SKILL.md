@@ -270,7 +270,10 @@ needs the Breeze API key (same as the schema ingest; see Bootstrap).
      The queue can be created in the same request. Put dead-letter topics before the main topics whose `deadLetter`
      names them. On update never send `queueId` (a topic cannot change queue); send `payload` / `headers` /
      `routesTo` / `options` as the full list — each replaces the stored value.
-   - Object values are sent as JSON strings by the script; lists of strings (`protocols`, `technologies`) stay lists.
+   - Object values on layer nodes are sent as JSON strings by the script; lists of strings (`protocols`, `technologies`) stay lists.
+     **EventTopic is the exception:** write `payload` / `headers` / `routesTo` as real arrays of objects and `options` as a
+     real object — the server rejects strings (`options must be an object`, `each payload entry needs a name`), and the
+     script passes EventTopic values through unchanged.
 2. Write:
    ```bash
    BREEZE_API_KEY="$KEY" python3 "<pluginRoot>/skills/shared/sync/sync_nodes.py" ops .breeze/architecture/ops.json \

@@ -184,7 +184,9 @@ def ready_ops(body):
     for op in nodes or []:
         if op.get("op") == "create":
             op.setdefault("ifExists", "reuse")
-        if isinstance(op.get("set"), dict):
+        # EventTopic payload / headers / routesTo / options are validated as real arrays / objects by the server
+        # ("options must be an object"), so they are sent as-is; other labels get nested objects as JSON strings.
+        if isinstance(op.get("set"), dict) and op.get("label") != "EventTopic":
             op["set"] = {k: (json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else v) for k, v in op["set"].items()}
     return nodes or []
 
