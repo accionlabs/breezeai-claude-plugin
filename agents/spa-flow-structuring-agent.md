@@ -34,6 +34,13 @@ The parent spawns you, reads your one-line summary, and updates its checkpoint. 
 
 ---
 
+> **Private scratch files (parallel-safe).** Other sub-agents run at the same time and may share your temp/scratch
+> folder. Put EVERY intermediate file (candidate payload, wrapper, generator script, sync result) in a directory only
+> you use — `WORK=$(mktemp -d)` at the start, or names derived from the full `OUTPUT_PATH` basename — never a generic
+> name like `cand.json`, `wrap.json`, `payload.json` or `sync_result.json`. Before the write, re-read `OUTPUT_PATH` and
+> confirm it holds YOUR entry point's tree (your persona, outcome, seed-file citations); after the write, read the
+> result from your own `RESULT` variable, not from a file another run could have overwritten.
+
 ## Your inputs
 
 The parent will pass a structured block in the `prompt` argument with these fields. Treat them as fixed for this run:
