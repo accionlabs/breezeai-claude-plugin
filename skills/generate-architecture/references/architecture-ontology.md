@@ -197,7 +197,7 @@ procedures** (the parser drops them), and **never** loop the per-object column e
 | Read one layer (no semantic filter) | `Get_Architecture_Nodes_By_Label` (EventQueue rows carry `topicCount`) |
 | Read one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>)` — `Get_All_architecture_Graph` does not include topics |
 | Semantic search / dedup | `Architecture_Graph_Search` (`include_labels=[...]`) |
-| Create node | `Create_Architecture_Node` (`label="EventTopic"` also needs `event_queue_id`) |
+| Create node | Generation: one `sync_nodes.py ops` write (EventTopic links to its EventQueue). Single edits: `Create_Architecture_Node` (`label="EventTopic"` also needs `event_queue_id`) |
 | Update node | `Update_Architecture_Node` |
 | Read schema nodes | `Get_DataLake_Schema_Nodes` (`with_children` / `with_parent` / `filters`) |
 | Read ES nodes | `Get_DataLake_Schema_Nodes` |

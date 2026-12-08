@@ -87,11 +87,11 @@ structurally in `action.apis[]`.
 
    See `CLAUDE.md` → "Service URLs" for the canonical rule. Throughout this skill, `<apiBase>` and `<uiBaseUrl>` are placeholders the parent substitutes at runtime — never hardcode literal hosts.
 
-3. **Resolve `apiKey`** (required — the sub-agent POSTs the upsert directly):
+3. **Resolve `apiKey`** (required — the sub-agent writes through sync-nodes directly):
    - Check `.breeze.json` for `apiKey`. If present → cache and continue.
    - If missing, prompt the user with this exact wording (mirrors `/breeze:onboard-repository` → Step 1 convention):
 
-     > This skill upserts via REST directly (avoids MCP argument-size limits on large payloads). It needs a Breeze API key.
+     > This skill writes the graph through the Breeze REST API (sync-nodes; avoids MCP argument-size limits on large payloads). It needs a Breeze API key.
      >
      > Generate one at: `<uiBaseUrl>/mcp/generate/key`
      > Then paste it back here. I'll save it to `.breeze.json` for future runs.
