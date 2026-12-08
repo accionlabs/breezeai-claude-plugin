@@ -51,7 +51,7 @@ Architecture analysis needs cross-ontology context to produce real insight. Pull
 
 | Source | Tool | Purpose |
 |---|---|---|
-| Current Architecture Graph | `Get_Architecture_Nodes_By_Label`, one call per layer in parallel (`UserExperience`, `ApiGateway`, `Services`, `Agents`, `EventQueue`, `DataLake`, `ObservabilityMonitoring`, `Infrastructure`), each with `limit=100`, paging until `total` | Reuse detection, layer boundary checks, duplicate detection, current-state inference. Do not use `Get_All_architecture_Graph` (it overflows on populated projects) or `Architecture_Graph_Search` for this listing (similarity search silently drops nodes). Each `DataLake` row carries `schemaSummary` / `schemaTools` — use them when the requirement touches stored data. |
+| Current Architecture Graph | `Get_Architecture_Nodes_By_Label`, one call per layer in parallel (`UserExperience`, `ApiGateway`, `Services`, `Agents`, `EventQueue`, `DataLake`, `ObservabilityMonitoring`, `Infrastructure`), each with `limit=100`, paging until `total` | Reuse detection, layer boundary checks, duplicate detection, current-state inference. Do not use `Get_All_architecture_Graph` (it overflows on populated projects) or `Architecture_Graph_Search` for this listing (similarity search silently drops nodes). Each `DataLake` row carries `schemaSummary` / `schemaTools` — use them when the requirement touches stored data. Each `EventQueue` row carries `topicCount`; when the requirement touches async messaging, list the relevant brokers' topics with `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>, limit=100)`. |
 | Functional Graph | `Get_all_personas` → `Get_all_outcomes_for_a_persona_id` for each, OR `Functional_Graph_Search` with keywords from the requirement | Cross-ontology anchoring (fills the `scenario` field on UserExperience / ApiGateway / Services nodes), coverage gap detection |
 | Code Graph | `Code_Graph_Search` with 2–4 queries derived from the requirement | Real impact analysis — returns files, functions, classes, call graphs, `codeOntologyId`, `repositoryName` |
 
@@ -82,7 +82,8 @@ The Architecture Graph stores exactly 8 layers (per the bible's 8-tier model). F
 
   When a requirement proposes a new agent, ask which sub-type it is — placement and governance differ.
 
-- **EventQueue** — Message queues, event streams, asynchronous messaging infrastructure (Kafka, RabbitMQ, SQS, Redis Streams, etc.).
+- **EventQueue** — A message **broker** (Amazon SQS, a Kafka cluster, RabbitMQ, SNS, an EventBridge bus, Pub/Sub, Redis Streams, etc.). One node per broker.
+    - **EventTopic** (child of one EventQueue, not a layer) — each topic / queue / exchange / stream in that broker, with its message contract: `kind`, `role` (main / dead_letter / retry / delay), `format`, `payload` and `headers` fields, `ordering` / `partitionKey`, `delivery`, `deadLetter` (a sibling topic), `routesTo`. Full field list: `../generate-architecture/references/architecture-ontology.md`. Producers and consumers are named in the `description`, not in fields.
 
 - **DataLake** — Data layer including databases, data warehouses, analytics pipelines, ML model registries, feature stores, and vector DBs. The bible's name for this layer is actually **"Data Lake, Analytics, AI/ML"** (`02:262`) — it's broader than just data-at-rest. A Spark job, a dbt pipeline, or an ML training pipeline all belong here, not in Services.
 
@@ -95,6 +96,7 @@ The Architecture Graph stores exactly 8 layers (per the bible's 8-tier model). F
 - If an element doesn't fit cleanly into one of the 8 layers, flag it and ask the user for placement. Do not invent new layer types — the model is fixed.
 - An auth component always goes in **Services → Platform Services**, not in ApiGateway.
 - An ML training pipeline goes in **DataLake**, not in Services.
+- A new queue or topic is an **EventTopic under the broker it lives in**, not a new EventQueue. A new EventQueue only for a new broker. A dead-letter queue is an EventTopic with `role: dead_letter` in the same EventQueue.
 - A user-facing AI chatbot goes in **Agents → Assistant Agents**, not in Services or UserExperience.
 - Page/component-level concerns do NOT belong here — they belong to the Design Ontology (Journey → Flow → Page → Component). A UserExperience node is coarser than any of those.
 
@@ -108,7 +110,20 @@ For each area of concern in the requirement, run `Code_Graph_Search` with a targ
 
 For critical files, drill in with `Get_Code_Nodes_By_Label(label="File", filters={"path": <path>, "codeOntologyId": <id>} OR {"id": <fileId>}, children=true)` to enumerate classes, methods, and decorators (useful for discovering API routes via Pyramid `@view_defaults`, Flask routes, Spring `@RequestMapping`, etc.).
 
-**Output:** list of affected files + affected architecture nodes + estimated blast radius (count of files + count of components).
+**Async messaging.** When the requirement publishes, consumes or changes a message, resolve it to the specific
+EventTopic(s) — match topic names and `description` against the queue/topic names the code uses — and report impact
+at topic level:
+- `payload` / `headers` changes: field added, removed, renamed, retyped, or made required. Removing, renaming or
+  retyping a field, or adding a required one, breaks consumers that read the old shape — list those consumers
+  (topic `description` + Services + code).
+- `ordering` / `partitionKey` / `partitions` changes, `delivery` guarantee, `retentionHours`.
+- Dead-letter and retry handling: does the topic have a `deadLetter`, and does the change add failure paths it must cover?
+- `routesTo` (exchange bindings, fan-out subscriptions) that carry the change to other targets.
+
+If the project has the old flat shape (one EventQueue per queue, no broker node), read those EventQueue nodes as the
+topics and say so in the report.
+
+**Output:** list of affected files + affected architecture nodes (including EventTopics) + estimated blast radius (count of files + count of components).
 
 ### 4b. Reuse detection
 
@@ -143,7 +158,8 @@ If `--jira` was provided and the Functional Graph already has nodes citing this 
 
 Run a small ruleset over the proposal + current graph state:
 
-- Proposed Service has `emits_events: true` → is there an EventQueue?
+- Proposed Service has `emits_events: true` → is there an EventQueue, and an EventTopic for each message it emits?
+- Proposed EventTopic: `ordering: per_key` without `partitionKey`; `deadLetter` that names no sibling topic; no dead-letter topic when its sibling topics have one → flag.
 - Proposed background worker → is there scheduler infrastructure?
 - Proposed new Service → is there monitoring for it in ObservabilityMonitoring?
 - Proposed DataLake table → is there a backup/retention policy?
@@ -162,7 +178,7 @@ Present the structured report to the user covering:
 3. **Reuse opportunities** — what already exists
 4. **Cross-ontology alignment** — proposed scenario anchors, missing coverage
 5. **Gaps and consistency** — missing infrastructure, convention drift, boundary violations
-6. **Proposed graph changes** — 8-layer table with full metadata for each new/modified node
+6. **Proposed graph changes** — 8-layer table with full metadata for each new/modified node; new or changed EventTopics listed under their EventQueue
 
 Ask the user to:
 - Confirm or edit the proposed scenario anchors
@@ -197,9 +213,15 @@ Apply the commit policy based on classification outcome:
 Persist via `Create_Architecture_Node` (new) or `Update_Architecture_Node` (existing), in layer-hierarchy order:
 UserExperience → ApiGateway → Services → Agents → EventQueue → DataLake → ObservabilityMonitoring → Infrastructure.
 
+**EventTopics** go right after their EventQueue: `Create_Architecture_Node(label="EventTopic", data={name, kind, …},
+event_queue_id=<EventQueue id>)`, dead-letter topics before the topics that name them in `deadLetter`. On update,
+do not send `queueId` (a topic cannot change queue), and send `payload` / `headers` / `routesTo` / `options` as full
+lists — each replaces the stored value. If the project has the old flat shape and no broker node exists, do not
+create one and do not convert the old nodes: flag it and ask the user how to add the new topic.
+
 ### ⚠ LABEL PARAMETER — IMPORTANT
 
-When calling `Create_Architecture_Node` or `Update_Architecture_Node`, the `label` parameter **MUST be the bare layer name** (`UserExperience`, `ApiGateway`, `Services`, `Agents`, `EventQueue`, `DataLake`, `ObservabilityMonitoring`, `Infrastructure`), **NOT with a `Label` suffix**.
+When calling `Create_Architecture_Node` or `Update_Architecture_Node`, the `label` parameter **MUST be the bare layer name** (`UserExperience`, `ApiGateway`, `Services`, `Agents`, `EventQueue`, `EventTopic`, `DataLake`, `ObservabilityMonitoring`, `Infrastructure`), **NOT with a `Label` suffix**.
 
 The tool's own schema description lists values like `UserExperienceLabel`, `ServicesLabel`, etc. — **this is misleading and returns a generic 400 error**. Always use the bare layer name.
 
@@ -272,7 +294,7 @@ Return the analysis as a structured summary artifact. Optionally prompt the user
 
 ## Principles
 
-1. **The Architecture Graph stores only the 8-layer node structure.** Impact analysis, reuse findings, gap detection, cross-ontology alignment — all ephemeral. They live in the Jira comment or returned artifact. Never invent a "proposal" or "analysis" node type.
+1. **The Architecture Graph stores only the 8-layer node structure** (plus EventTopics under EventQueue and the schema under DataLake). Impact analysis, reuse findings, gap detection, cross-ontology alignment — all ephemeral. They live in the Jira comment or returned artifact. Never invent a "proposal" or "analysis" node type.
 2. **UserExperience is modality-level, not component-level.** One node per delivery channel (web, mobile, voice, API client). Pages and components belong to the Design Ontology.
 3. **Never mutate source artifacts.** Always append comments to Jira tickets, never edit descriptions — and write to Jira only in write mode.
 4. **Citations are mandatory.** Every committed node must cite its source.

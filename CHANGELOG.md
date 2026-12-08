@@ -10,6 +10,26 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.16.0] — 2026-12-08
+
+### Added
+- EventTopic in the architecture skills (BREEZEAI-727). `EventQueue` is now the **broker** (Amazon SQS, a Kafka
+  cluster, RabbitMQ, SNS, an EventBridge bus, Pub/Sub…) and each topic / queue / exchange / stream in it is an
+  `EventTopic` child with its message contract (`kind`, `role`, `format`, `payload`, `headers`, `ordering`,
+  `partitionKey`, `delivery`, `retentionHours`, `deadLetter`, `routesTo`, `options`). Needs the EventTopic backend and
+  MCP changes (`event_queue_id` on `Create_Architecture_Node` / `Get_Architecture_Nodes_By_Label`).
+  - `generate-architecture`: one EventQueue per broker, never one per queue; dead-letter queues become topics with
+    `role: dead_letter` and the main topic's `deadLetter`. IaC mapping for SQS (redrive policy, FIFO, retention),
+    SNS (subscriptions → `routesTo`), Kafka / MSK / Strimzi, Kinesis, RabbitMQ (bindings → `routesTo`), EventBridge
+    rules, Pub/Sub, Service Bus and Event Hubs. Code discovery takes topic names from publisher / consumer code and
+    `payload` from message DTOs or schema files. Topics are committed right after their EventQueue with
+    `event_queue_id`, and checked against `topicCount`.
+  - `analyze-architecture`, `impact-analysis`: async messaging is resolved to the specific topics, with impact on
+    payload / header fields, ordering and dead-letter handling; new topics are proposed under the right broker.
+  - `search`: routes "which queue / topic carries X" and "what's in topic Y" to EventTopic.
+- Projects with the old flat shape (one EventQueue per queue) are read as they are and never converted
+  automatically; new topics go under a broker node only if one exists, otherwise the skills ask.
+
 ## [3.15.0] — 2026-12-06
 
 ### Added

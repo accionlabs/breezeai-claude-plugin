@@ -17,7 +17,7 @@ generation-focused companion: which layer, which fields, and the gotchas.
 | 3 | `ObservabilityMonitoring` | 6 | Metrics, traces, logs, alerting | Prometheus, Grafana, OpenTelemetry, Jaeger |
 | 4 | `Agents` | 3 | AI / LLM workflows & orchestration | LangChain, CrewAI |
 | 5 | `Services` | 3 | Domain + platform business logic | FastAPI, Spring Boot, Go, Express |
-| 6 | `EventQueue` | 4 | Async messaging / event streams | Kafka, RabbitMQ, SQS, Redis Streams |
+| 6 | `EventQueue` | 4 | Async messaging — **one node per broker**; its topics are `EventTopic` children | Kafka, RabbitMQ, SQS, SNS, EventBridge, Pub/Sub, Redis Streams |
 | 7 | `DataLake` | 5 | Storage + analytics + AI-ML + vector search | Snowflake, Postgres, Pinecone, dbt, Spark |
 | 8 | `Infrastructure` | 7 | Compute, network, deploy, scaling | Kubernetes, Docker, Terraform, VPC, CDN |
 
@@ -41,7 +41,7 @@ generation-focused companion: which layer, which fields, and the gotchas.
 | **ApiGateway** | `capabilities[]`, `auth_methods[]`, `rate_limit` |
 | **Services** | `domain[]` |
 | **Agents** | **`model_backend`**, **`tools_available[]`** |
-| **EventQueue** | *(common set only)* |
+| **EventQueue** | *(common set only)* — the broker. Its topics/queues are `EventTopic` nodes (below), not fields. |
 | **DataLake** | **`model_type`** (relational / document / graph / warehouse / …), **`vector_db`** (engine name or "") |
 | **ObservabilityMonitoring** | `pillers[]` (metrics/traces/logs), `alert_channels[]`, `self_monitored` (bool) |
 | **Infrastructure** | `cloud_provider`, `regions[]`, `deployment_model`, `node_count`, `cpu_cores_total`, `storage_pb`, `scalability`, `backup_frequency` |
@@ -65,8 +65,9 @@ invent fields.
 - **ML training / dbt / Spark / feature store / vector DB → `DataLake`** — never
   `Services`. Set `model_type` + `vector_db`. This layer is broader than
   data-at-rest: "Data Lake, Analytics, AI/ML".
-- **Message queue / topic / stream → `EventQueue`** — the queue itself lives here;
-  the producing/consuming logic lives in `Services`.
+- **Message broker → `EventQueue`; each topic / queue / exchange / stream → `EventTopic`** under
+  it. The producing/consuming logic lives in `Services`. One EventQueue per broker — never one
+  per queue, and never a separate EventQueue for a dead-letter queue (see below).
 - **No UX → DataLake direct calls; no reverse data flow** (Services calling UX).
   Flag boundary violations in the Phase 6 gate.
 
@@ -95,6 +96,51 @@ values; passing them returns a generic **400**.
 ✓ label: "DataLake"       → success
 ✗ label: "DataLakeLabel"  → 400 Bad Request
 ```
+
+## The topic layer beneath EventQueue
+
+An `EventQueue` is **one message broker** — Amazon SQS, a Kafka cluster, RabbitMQ, Amazon SNS, an
+EventBridge bus, Google Pub/Sub, an Azure Service Bus namespace. Each topic / queue / exchange /
+stream inside it is an `EventTopic` child, the way `DDLTable` sits under `DataLake`. The layer count
+stays 8; `EventTopic` is not a layer.
+
+- **One broker node per broker.** Reuse it for every queue in that broker. A second EventQueue only
+  when the brokers are genuinely separate (another AWS account, another Kafka cluster).
+- **Topic name is unique per EventQueue.** A topic cannot move to another queue through an update.
+- **Deleting an EventQueue deletes its topics.**
+- **Producers / consumers are not fields.** Name them in the topic `description`, and keep the
+  Services nodes as today.
+- **Dead-letter queues are topics.** A DLQ is an EventTopic with `role: "dead_letter"` in the same
+  EventQueue; the main topic names it in `deadLetter`.
+- EventTopic does **not** take the common layer fields (`level`, `category`, `technologies[]`, …) —
+  only the fields below.
+
+**R** required
+
+| Field | Values / shape |
+|---|---|
+| `name` **R** | topic / queue / exchange / stream name as the broker knows it |
+| `kind` **R** | `topic` \| `queue` \| `exchange` \| `stream` |
+| `role` | `main` \| `dead_letter` \| `retry` \| `delay` |
+| `description` | what flows through it, who produces and who consumes it |
+| `format` | `json` \| `avro` \| `protobuf` \| `xml` \| `text` \| `binary` |
+| `payloadStyle` | `data` (full message) \| `id` (just an id) \| `reference` (pointer, e.g. an S3 key) |
+| `payload`, `headers` | `[{name, type, required?, description?}]` |
+| `ordering` | `none` \| `fifo` \| `per_key` (`per_key` needs `partitionKey`) |
+| `partitionKey`, `partitions` | key field name; partition / shard count (number) |
+| `delivery` | `at_most_once` \| `at_least_once` \| `exactly_once` |
+| `retentionHours` | number |
+| `deadLetter` | name of a sibling topic in the same EventQueue |
+| `routesTo` | `[{target, key?}]` — exchange bindings, fan-out subscriptions, rule targets |
+| `options` | free key-value object for anything else (visibility timeout, max receive count, …) |
+
+`payload`, `headers`, `routesTo` and `options` **replace the whole stored value on update** — send the
+full list, not just the new item.
+
+**Old flat shape.** Projects generated before EventTopic often hold one EventQueue per queue (including
+"… dead-letter queue" nodes) and no broker node. Read both shapes. Do not convert an old project
+automatically — that is for the project owner to decide. When adding topics to such a project, create
+them under a broker node only if one exists; otherwise flag it and ask instead of mixing shapes.
 
 ## The schema layer beneath DataLake
 
@@ -148,9 +194,10 @@ procedures** (the parser drops them), and **never** loop the per-object column e
 | Operation | Tool |
 |---|---|
 | Read full graph | `Get_All_architecture_Graph` |
-| Read one layer (no semantic filter) | `Get_Architecture_Nodes_By_Label` |
+| Read one layer (no semantic filter) | `Get_Architecture_Nodes_By_Label` (EventQueue rows carry `topicCount`) |
+| Read one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>)` — `Get_All_architecture_Graph` does not include topics |
 | Semantic search / dedup | `Architecture_Graph_Search` (`include_labels=[...]`) |
-| Create node | `Create_Architecture_Node` |
+| Create node | `Create_Architecture_Node` (`label="EventTopic"` also needs `event_queue_id`) |
 | Update node | `Update_Architecture_Node` |
 | Read schema nodes | `Get_DataLake_Schema_Nodes` (`with_children` / `with_parent` / `filters`) |
 | Read ES nodes | `Get_DataLake_Schema_Nodes` |

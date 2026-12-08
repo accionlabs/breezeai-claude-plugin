@@ -5,7 +5,8 @@ description: >
   Terraform/IaC tree, SQL DDL or Elasticsearch mappings, an architecture spec document, a
   Confluence page, or any combination. Auto-detects what it is pointed at, maps every
   component to exactly ONE of the 8 architectural layers (UserExperience, ApiGateway,
-  Services, Agents, EventQueue, DataLake, ObservabilityMonitoring, Infrastructure), and —
+  Services, Agents, EventQueue, DataLake, ObservabilityMonitoring, Infrastructure), models each
+  message broker as one EventQueue with an EventTopic per topic / queue / exchange / stream, and —
   when the tree contains .sql or ES mappings — also populates the DataLake schema layer
   (DDLTable/DDLColumn/DDLConstraint/DDLIndex/DDLView/DDLProcedure, ESIndex/ESField/ESAlias)
   using the bulk REST ingest path so foreign-key edges are built correctly. Dedups against
@@ -31,7 +32,8 @@ Architectural
  ├─ ApiGateway                (level 2)  routing / auth / rate-limit
  ├─ Services                  (level 3)  domain + platform business logic
  ├─ Agents                    (level 3)  AI workflows      [+ model_backend, tools_available]
- ├─ EventQueue                (level 4)  async messaging
+ ├─ EventQueue                (level 4)  one node per message BROKER (SQS, Kafka cluster, RabbitMQ, SNS…)
+ │    └─ EventTopic                     one per topic / queue / exchange / stream in that broker
  ├─ DataLake                  (level 5)  one node per PHYSICAL database / store
  │    ├─ DDLTable → DDLColumn · DDLConstraint · DDLIndex   (+ FK REFERENCES edges)
  │    ├─ DDLView · DDLProcedure · DDLSequence
@@ -71,7 +73,7 @@ Read the reference for a pass **before** running it — they carry the failure m
 - `references/source-discovery.md` — detecting source kinds, deriving layers from code / IaC / manifests / docs, the **per-layer probes** (so no layer is silently missed), and the precedence table. **Read in Phase 1.**
 - `references/architecture-ontology.md` — the 8-layer data model, per-layer fields, placement rules, levels, and the ⚠ bare-`label` gotcha. **Read before Phase 4.**
 - `references/db-schema-ingestion.md` — bulk vs per-object write paths, the O(n²) trap, T-SQL preprocessing, batching, procedure extraction, verification. **Read before Phase 5** whenever `.sql` / ES mappings exist.
-- `references/iac-mapping.md` — resource→layer table (AWS / GCP / Azure / K8s+Helm) + spec↔IaC merge policy. **Read before the IaC pass.**
+- `references/iac-mapping.md` — resource→layer table (AWS / GCP / Azure / K8s+Helm), messaging resources → EventQueue + EventTopic, and the spec↔IaC merge policy. **Read before the IaC pass.**
 - Canonical per-layer field samples: `../analyze-architecture/references/guide.md` — single source of truth; extend there, don't fork.
 
 ## Inputs
@@ -84,7 +86,7 @@ Read the reference for a pass **before** running it — they carry the failure m
 
 ## Outputs
 
-- **Architecture graph** — 8 layers, idempotent merge by node name within a layer.
+- **Architecture graph** — 8 layers, idempotent merge by node name within a layer; EventTopics merge by name within their EventQueue.
 - **DataLake schema nodes** — tables/columns/indexes/constraints/views/procedures, with FK edges.
 - **`architecture-inventory.json`** — working artifact: inventory + per-node decision + checkpoint. Supports review, resume, re-runs.
 
@@ -138,6 +140,9 @@ Read `references/source-discovery.md` first.
 
 - `Get_All_architecture_Graph(projectUuid)` — record root `architecturalId`; group existing
   nodes by layer for dedup. **< 3 nodes → first-time generation; otherwise merge mode.**
+  It does **not** return EventTopics: list the EventQueues with `Get_Architecture_Nodes_By_Label(label="EventQueue")`
+  (rows carry `topicCount`), then for each with `topicCount > 0`,
+  `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<queue id>, limit=100)`.
 - `Call_List_Repositories_(projectUuid)` — a repo with `fileCount > 0` and `status: "active"`
   (and no `--doc-only`) enables **code-grounded** mode.
 
@@ -167,7 +172,11 @@ Read `references/architecture-ontology.md`. Assign each row to **exactly one** l
 - **Auth / Search / Notifications → `Services`** (platform services), never ApiGateway, never Infrastructure.
 - **AI agent / LLM workflow → `Agents`**, never Services. Set `model_backend`, `tools_available[]`.
 - **ML / dbt / Spark / feature store / vector DB → `DataLake`**, never Services. Set `model_type`, `vector_db`.
-- **A queue/topic → `EventQueue`**; its producers/consumers → `Services`. A database-backed polling queue still counts as EventQueue.
+- **A message broker → `EventQueue`; each topic / queue / exchange / stream in it → `EventTopic`** under that broker.
+  One EventQueue per broker (per account / cluster only when they are genuinely separate) — **never one EventQueue per
+  queue**, and a dead-letter queue is an EventTopic (`role: dead_letter`), not its own EventQueue. Producers/consumers →
+  `Services`; name them in the topic `description` (there are no producer/consumer fields). A database-backed polling
+  queue still counts as EventQueue. EventTopic fields and rules: `architecture-ontology.md` → *The topic layer beneath EventQueue*.
 - **One DataLake per PHYSICAL database** — a second connection string means a second node.
 - **`DataLake.type`** (`Relational` | `Elastic` | `Non-Relational`) is **required and immutable after create**.
 - **Numeric fields are numbers** — `level`, `node_count`, `cpu_cores_total`, `storage_pb`. A descriptive string is rejected.
@@ -208,13 +217,18 @@ The essentials, in order:
    (`Get_Architecture_Nodes_By_Label`) for completeness.
 3. Match on name (case-insensitive), then `technologies` + `domain`/`category` overlap.
    Confident match → `decision: "update"` + existing `id`; else `create`.
+4. **EventTopics** dedup by name within their EventQueue (the Phase-2 topic lists). A topic name is unique per queue.
+5. **Old flat shape** — an existing project may hold one EventQueue per queue (often with "dead-letter queue" nodes)
+   and no broker node. Read it as it is and **do not convert it** (that is the project owner's call). New topics go
+   under a broker node only if one exists; otherwise flag it in the gate and ask, rather than mixing the two shapes.
 
 ## Phase 7 — Confirmation gate ⛔
 
 Render the full proposal **in the message** and wait. Do not commit first. Show:
 
 1. **Sources & mode** — what was read, what grounded what.
-2. **8-layer table** — every node with layer, `create`/`update`, key fields, `source`, `code_ontology_id`.
+2. **8-layer table** — every node with layer, `create`/`update`, key fields, `source`, `code_ontology_id`. List
+   EventTopics indented under their EventQueue, with `kind`, `role`, `deadLetter` and `ordering`.
 3. **Schema summary** (if Phase 5 will run) — DataLake(s), and counts of tables / columns / indexes / views / procedures to be ingested.
 4. **Divergences** — doc-vs-code / doc-vs-IaC conflicts, for the user to arbitrate.
 5. **Discovered nodes** — `code-discovered` / `iac-discovered`; accept or reject each.
@@ -231,7 +245,12 @@ Loop until confirmed. Apply edits to the inventory.
    **UserExperience → ApiGateway → Services → Agents → EventQueue → DataLake → ObservabilityMonitoring → Infrastructure.**
 3. `create` → `Create_Architecture_Node`; `update` → `Update_Architecture_Node` with the matched `id`
    (send only changed keys; **omit `type` on DataLake — immutable**).
-4. **Then run the Phase-5 schema ingest** against the committed `dataLakeId`(s).
+4. **EventTopics right after their EventQueue** — the queue's `id` must exist first:
+   `Create_Architecture_Node(label="EventTopic", data={name, kind, …}, event_queue_id=<EventQueue id>)`.
+   Create dead-letter topics before the main topics whose `deadLetter` names them. On update, never send `queueId`
+   (a topic cannot change queue), and send `payload` / `headers` / `routesTo` / `options` as the full list — each
+   replaces the stored value.
+5. **Then run the Phase-5 schema ingest** against the committed `dataLakeId`(s).
 
 ### ⚠ LABEL PARAMETER
 
@@ -248,7 +267,8 @@ resumes cleanly.
 
 ## Phase 9 — Verify & report
 
-1. Re-read per layer (`Get_Architecture_Nodes_By_Label`) — counts must match the inventory.
+1. Re-read per layer (`Get_Architecture_Nodes_By_Label`) — counts must match the inventory. Each EventQueue's
+   `topicCount` must match its topics in the inventory.
 2. **If schema ran:** verify per `db-schema-ingestion.md` §9 — table/column/procedure totals,
    **FK count > 0**, a wide table's `columnCount` correct, and a known-nullable column reading
    `nullable: true`.
