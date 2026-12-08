@@ -64,6 +64,9 @@ PROJECT_UUID:          <project UUID>
 API_BASE:              <Breeze API base URL>
 API_KEY:               <Breeze API key>
 SYNC_SCRIPT:           <absolute path to <pluginRoot>/skills/shared/sync/sync_nodes.py — writes each scenario (3f)>
+MODE:                  <generate | update>   # optional, default generate — update: see "Update mode" below
+EXISTING_DESIGN:       <path or none>        # update mode only: the outcome's existing UserJourney/Flow/Page/Component nodes, with ids
+WRITE:                 <yes | no>            # optional, default yes — no: write each scenario's payload to disk, skip the 3f write
 SCRIPTS_PATH:          <absolute path to skill scripts directory>
 OUTPUT_DIR:            <absolute directory path for payload files>
 REFERENCES_PATH:       <absolute path to skill references directory>
@@ -97,6 +100,18 @@ Read these from `REFERENCES_PATH` at the specified phases:
 | `mcp-tools.md` | Phase 5 — parameter naming, pagination |
 | `pitfalls.md` | Phase 4 — common mistakes checklist |
 | `blocking-gates.md` | Phase 4 — validation gates per scenario |
+
+---
+
+## Update mode
+
+When `MODE: update`, build each scenario's design payload as usual from the code at the new commit, then edit it
+against `EXISTING_DESIGN`: a journey / flow / page / component that still describes the same thing keeps its `id`
+(only changed fields set; unchanged ones `"_context": true`), new ones have no `id`, and ones whose UI was removed
+go to a root `"deletes"` list (`{"label", "id", "reason"}`); a component that moved to another page keeps its `id`
+and gets a `move` op (`links` = new page, `unlink` = old page) in root `"extraOps"`. Components shared with other pages are never deleted
+here — only moved off this scenario's page. With `WRITE: no`, write each payload to disk and skip 3f; the
+update-graph skill writes them.
 
 ---
 

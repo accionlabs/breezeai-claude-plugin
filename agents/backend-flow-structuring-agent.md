@@ -72,6 +72,9 @@ OUTPUT_PATH:           <absolute path>               # WHERE you must write your
 API_BASE:              <https URL of Breeze backend> # e.g. https://isometric-backend.accionbreeze.com — used by Phase 8
 API_KEY:               <opaque Breeze API key>       # used in `api-key:` header; NEVER log, NEVER echo
 SYNC_SCRIPT:           <absolute path>               # <pluginRoot>/skills/shared/sync/sync_nodes.py — writes the payload (Phase 8)
+MODE:                  <generate | update>       # optional, default generate — update: see "Update mode" below
+EXISTING_SUBTREE:      <path or none>            # update mode only: the existing nodes of this EP, with ids
+WRITE:                 <yes | no>                # optional, default yes — no: stop after Phase 7 (update-graph writes)
 CODE_ONTOLOGY_ID:      <integer>                     # _id of the indexed backend repo; MUST be passed on every Code_Graph_Search call
 INDEXED_REPO_NAME:     <name on server>              # the `name` field Breeze stored when the repo was indexed (may differ from REPO.name on disk); fallback filter if CODE_ONTOLOGY_ID is unavailable
 SHARED_FUNCTIONAL_PATH: <absolute path>              # directory holding the SSOT rules (core.md + system-overlay.md) — `Read` both FIRST (see Functional Graph Rules); degrade to training/EXISTING_NEIGHBORHOOD if absent
@@ -138,6 +141,15 @@ side effects (outbound Apis), traced into the code that handles them. Persona is
 | `Get_Code_Nodes_By_Label` | Allowed for backend — the precise locator: fetch a single controller/resolver Function/Class by `{name, path, codeOntologyId}` (children=True) without whole-file overflow, or enumerate routes/DB calls via `label="Statement"` (`semanticType` route / db_method_call / query_statement). Scope by `codeOntologyId` in `filters`. |
 | `Code_Graph_Search` | Resolve references that import-walking can't surface, trace call chains. See Tool Escalation Policy. |
 | `Bash` | (a) Read-only `wc`/`find` during discovery. (b) `mkdir -p` + heredoc to write OUTPUT_PATH in Phase 7. (c) `curl` to POST the upsert in Phase 8. No other writes; no MCP write operations. |
+
+---
+
+## Update mode
+
+When `MODE: update`, follow `<SHARED_FUNCTIONAL_PATH>/update-mode.md` (read it first): generate as usual from the
+code at the new commit, then edit `EXISTING_SUBTREE` into the after state — matched nodes keep their `id` and carry
+only changed fields, new nodes have no `id`, removed ones go to root `deletes`, moved scenarios get a `move` op in
+root `extraOps`. With `WRITE: no`, stop after Phase 7 and return the `PLANNED · …` line.
 
 ---
 

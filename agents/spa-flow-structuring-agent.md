@@ -63,6 +63,9 @@ OUTPUT_PATH:           <absolute path>               # WHERE you must write your
 API_BASE:              <https URL of Breeze backend> # e.g. https://isometric-backend.accionbreeze.com — used by Phase 8
 API_KEY:               <opaque Breeze API key>       # used in `api-key:` header; NEVER log, NEVER echo
 SYNC_SCRIPT:           <absolute path>               # <pluginRoot>/skills/shared/sync/sync_nodes.py — writes the payload (Phase 8)
+MODE:                  <generate | update>       # optional, default generate — update: see "Update mode" below
+EXISTING_SUBTREE:      <path or none>            # update mode only: the existing nodes of this EP, with ids
+WRITE:                 <yes | no>                # optional, default yes — no: stop after Phase 7 (update-graph writes)
 CODE_ONTOLOGY_ID:      <integer>                     # _id of the indexed repo this EP belongs to; MUST be passed on every Code_Graph_Search call
 INDEXED_REPO_NAME:     <name on server>              # the `name` field Breeze stored when the repo was indexed (may differ from REPO.name on disk — e.g. "breezeai.webui" vs "BREEZE.AI_WEBUI"); fallback filter if CODE_ONTOLOGY_ID is unavailable
 
@@ -100,6 +103,15 @@ If `EXISTING_NEIGHBORHOOD.outcomes` is empty, the graph has nothing similar yet 
 | `Grep` | Find references inside files (e.g. literal URL strings, validator function names, role checks). |
 | `Code_Graph_Search` | Resolve references that import-walking can't surface. See Tool Escalation Policy. |
 | `Bash` | (a) Read-only operations like `wc`/`find` during discovery. (b) `mkdir -p` + heredoc to write OUTPUT_PATH in Phase 7. (c) `curl` to POST the upsert in Phase 8. No other writes; no MCP write operations. |
+
+---
+
+## Update mode
+
+When `MODE: update`, follow `<SHARED_FUNCTIONAL_PATH>/update-mode.md` (read it first): generate as usual from the
+code at the new commit, then edit `EXISTING_SUBTREE` into the after state — matched nodes keep their `id` and carry
+only changed fields, new nodes have no `id`, removed ones go to root `deletes`, moved scenarios get a `move` op in
+root `extraOps`. With `WRITE: no`, stop after Phase 7 and return the `PLANNED · …` line.
 
 ---
 
