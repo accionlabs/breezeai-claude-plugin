@@ -57,10 +57,17 @@ Read the tree directly — this is ground truth and it beats the doc on every fa
 | Route definitions, controllers, `*.svc`/`.asmx`, minimal-API registrations | **ApiGateway** — the entry surface, plus the auth/guard model |
 | Service / manager / facade classes, business-logic modules, job runners | **Services** — split custom (domain) vs platform (auth, search, notify, log) |
 | LLM/agent SDK usage, prompt orchestration | **Agents** — set `model_backend`, `tools_available[]` |
-| Queue/topic clients, schedulers, timers, change-feed pollers | **EventQueue** |
+| Queue/topic clients, schedulers, timers, change-feed pollers | **EventQueue** (one per broker) + **EventTopic** (each queue / topic name the code publishes to or consumes from) |
 | DB clients, ORMs, connection-string resolution | **DataLake** — one node per *physical database* |
 | Log/metric/audit/error surfaces, admin diagnostic pages | **ObservabilityMonitoring** |
 | Host config (`web.config`, `appsettings`, `Dockerfile`), cache setup | **Infrastructure** |
+
+**Queue and topic names are the EventTopic census.** Collect the names passed to publisher and
+consumer clients (SQS `QueueUrl`, Kafka `send(topic)` / `@KafkaListener(topics)`, RabbitMQ exchange +
+routing key, SNS `TopicArn`), resolving config keys and env vars to the real names. Group them under
+the broker they belong to. The message class or schema sent to a topic (DTO, Avro / Protobuf file,
+JSON schema) fills `payload` (`[{name, type, required?}]`) and `format`; the message key sets
+`partitionKey`. Name the publishing and consuming services in the topic `description`.
 
 **Connection strings are the DataLake census.** A second connection string (archive, reporting,
 read-replica-with-different-schema) means a **second DataLake node**. Read/write splits of the
@@ -110,7 +117,7 @@ it. For **each** of the 8 layers, if no row exists yet, actively search:
 | `ApiGateway` | Route/controller definitions; also SOAP/RPC surfaces and **unauthenticated endpoints** (`AuthenticationRequired() == false`, `[AllowAnonymous]`, public webhooks). |
 | `Services` | Cross-cutting platform services are the ones docs forget: auth, search, notification, export/import, localisation, scheduling. |
 | `Agents` | LLM/agent SDKs. Legitimately empty in most non-AI systems — say so explicitly. |
-| `EventQueue` | Brokers **and** database-backed queues (a `vwJobsDue`-style polling view *is* an EventQueue node). |
+| `EventQueue` | Brokers **and** database-backed queues (a `vwJobsDue`-style polling view *is* an EventQueue node). Then, per broker, every queue / topic name in IaC and code → `EventTopic`, including dead-letter queues (`role: dead_letter`). |
 | `DataLake` | Every distinct connection string. Then run the schema pass — see `db-schema-ingestion.md`. |
 | `ObservabilityMonitoring` | Log tables/viewers, audit trails, error-capture helpers, admin diagnostics. **Almost never in the doc; almost always in the code.** |
 | `Infrastructure` | Host config, caching tier, deploy model, scale-out constraints. |
@@ -127,7 +134,8 @@ the gate with the evidence (e.g. "Agents: no LLM/agent SDK found in either repo"
 | Component **exists** | Code / IaC over doc |
 | Name, description, business **domain** | Doc over code |
 | Technology, version, region, deployment | IaC > code > doc |
-| Provisioned infra (queues, stores, gateways) | IaC |
+| Provisioned infra (brokers, queues / topics, stores, gateways) | IaC |
+| Topic `payload` / `headers` | Schema files (Avro / Protobuf / JSON schema) > message DTOs in code > doc |
 | Schema detail (tables, columns, keys) | The `.sql` / live DB |
 | Runtime-generated objects | Neither — flag as a stub |
 

@@ -8,7 +8,7 @@ The architectural graph consists of 8 layers under a root `Architectural` node:
 2. **ApiGateway** - API gateway layer handling routing, authentication, rate limiting
 3. **Services** - Backend microservices implementing business logic
 4. **Agents** - AI/ML agents for orchestration and intelligent processing
-5. **EventQueue** - Message queues and event streaming infrastructure
+5. **EventQueue** - Message brokers (one node per broker); each topic / queue / exchange / stream in it is an **EventTopic** child
 6. **DataLake** - Databases, data stores, vector databases
 7. **ObservabilityMonitoring** - Logging, monitoring, alerting, and observability
 8. **Infrastructure** - Cloud infrastructure, deployment, and scaling
@@ -167,26 +167,69 @@ AI/ML agents for orchestration.
 ---
 
 #### 6. EventQueue
-Message queues and event streaming.
+A message broker — one node per broker (Amazon SQS, a Kafka cluster, RabbitMQ, SNS, an EventBridge bus). Never one node per queue.
 
 ```json
 {
   "id": "eq-001",
   "architecturalId": "arch-001",
   "projectUuid": "b2e9826d-5a94-4672-8af1-f1f80d5eb738",
-  "name": "Order Events Queue",
+  "name": "Kafka (orders cluster)",
   "level": 4,
-  "category": "message-queue",
+  "category": "message-broker",
   "pattern": ["Pub/Sub"],
   "technologies": ["Kafka"],
-  "protocols": ["AMQP"],
+  "protocols": ["Kafka"],
   "emits_events": true,
   "metrics": ["throughput", "consumer_lag"],
-  "description": "Handles order-related events",
+  "description": "Kafka cluster carrying order events",
   "access_url": "kafka://broker:9092",
   "deployment": "Kubernetes"
 }
 ```
+
+Rows read back with `topicCount` (number of EventTopics under it).
+
+#### 6a. EventTopic
+One topic / queue / exchange / stream inside an EventQueue. Created with
+`Create_Architecture_Node(label="EventTopic", data={...}, event_queue_id="eq-001")`; listed with
+`Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id="eq-001")`. It does not take the common
+layer fields (`level`, `category`, `technologies`, …). `name` and `kind` are required; the name is unique within
+its EventQueue.
+
+```json
+{
+  "name": "order.created",
+  "kind": "topic",
+  "role": "main",
+  "description": "Published by Order Service when an order is placed; consumed by Billing Service and Notification Service",
+  "format": "json",
+  "payloadStyle": "data",
+  "payload": [
+    {"name": "orderId", "type": "string", "required": true},
+    {"name": "customerId", "type": "string", "required": true},
+    {"name": "total", "type": "number", "required": true, "description": "Order total in the order currency"}
+  ],
+  "headers": [{"name": "correlationId", "type": "string"}],
+  "ordering": "per_key",
+  "partitionKey": "orderId",
+  "partitions": 12,
+  "delivery": "at_least_once",
+  "retentionHours": 168,
+  "deadLetter": "order.created.dlq",
+  "options": {"cleanup.policy": "delete"}
+}
+```
+
+**Field values:** `kind` topic | queue | exchange | stream · `role` main | dead_letter | retry | delay ·
+`format` json | avro | protobuf | xml | text | binary · `payloadStyle` data | id | reference ·
+`ordering` none | fifo | per_key (per_key needs `partitionKey`) · `delivery` at_most_once | at_least_once |
+exactly_once · `deadLetter` = name of a sibling topic in the same EventQueue · `routesTo` = `[{target, key?}]`
+(exchange bindings, fan-out subscriptions).
+
+**Rules:** producers / consumers go in `description` (no fields for them). On update, `payload`, `headers`,
+`routesTo` and `options` replace the whole stored value, and the topic cannot change EventQueue. Deleting an
+EventQueue deletes its topics.
 
 ---
 
@@ -292,6 +335,7 @@ Cloud infrastructure and deployment.
 |-----------|------|
 | Full architecture analysis | `Get_All_architecture_Graph` |
 | get architectural components by label | `Get_Architecture_Nodes_By_Label` |
+| list one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>)` |
 | Setup project/workspace | `Breeze_Workspace_Setup` |
 | Get project details | `Call_Get_Project_Details_` |
 | Update architectural graph | `Update_Architecture_Node` |
@@ -306,7 +350,7 @@ Cloud infrastructure and deployment.
 | 1 | UserExperience | Client-facing frontends |
 | 2 | ApiGateway | Request routing & auth |
 | 3 | Services / Agents | Business logic & AI |
-| 4 | EventQueue | Async messaging |
+| 4 | EventQueue | Async messaging (brokers; EventTopics beneath) |
 | 5 | DataLake | Data persistence |
 | 6 | ObservabilityMonitoring | System health |
 | 7 | Infrastructure | Cloud & deployment |

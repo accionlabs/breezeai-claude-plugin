@@ -82,6 +82,7 @@ Then run these four calls simultaneously using queries derived from the user's p
 
 4. **Architecture Graph read — per label, in parallel** (`Get_Architecture_Nodes_By_Label`)
    Issue 8 parallel `Get_Architecture_Nodes_By_Label` calls, one per layer, **each with `limit=100`** (the default is 10, which silently cuts off a layer with more nodes — page until you reach `total`): `UserExperience`, `ApiGateway`, `ObservabilityMonitoring`, `Agents`, `Services`, `EventQueue`, `DataLake`, `Infrastructure`. **This tool is an enumeration, not a search** — it takes only `uuid` and `label` (no `query` parameter) and returns every node in that label. Step 2.2's intersection logic filters them down by relevance. Splitting per-label avoids the token-overflow that `Get_All_architecture_Graph` hits on populated projects (per-layer payloads can still be sizeable — e.g., DataLake with many DB schemas). Do NOT use `Architecture_Graph_Search` — that's similarity-filtered search and will silently drop anchors whose embedding doesn't match the prompt.
+   **EventTopics** (the topics / queues under each EventQueue broker) are not a layer and are not in these 8 calls. When the prompt involves async messaging, list them for the relevant EventQueues (rows carry `topicCount`; skip those at 0) with `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>, limit=100)`. Older projects may have the flat shape instead — one EventQueue per queue and no broker node; treat those EventQueue nodes as the topics.
 
 If a search returns no results, note "No matches found" for that graph. If the Architecture Graph is empty (all 8 layer counts are 0), note "Architecture Graph not populated" and skip Step 2.2.
 
@@ -111,7 +112,7 @@ Intersect the functional + code results with the Architecture Graph to identify 
 
 2. **Anchor by code.** For each Code Graph hit, read its `codeOntologyId` (or `clusterId` on File nodes). Match against the `code_ontology_id` on every architecture node. Any match is a **code-anchored** touchpoint.
 
-3. **One-hop supporting-layer expansion.** For each touched Service, include the supporting-layer nodes it depends on — DataLake (databases, indexes, caches, object stores), EventQueue (queues, CDC streams, event buses), ObservabilityMonitoring (logs, metrics, alerts), and Infrastructure (compute, networking, IaC). Use name patterns, shared technologies, and cross-reference with Code Graph imports (e.g., `loopback-connector-oracle` → Oracle DataLake node; `ElastiCache` imports → Redis node) when explicit relationship edges are not available.
+3. **One-hop supporting-layer expansion.** For each touched Service, include the supporting-layer nodes it depends on — DataLake (databases, indexes, caches, object stores), EventQueue (brokers — resolve to the specific EventTopic(s) the Service publishes to or consumes from, by matching topic names and `description` against the queue/topic names in the code), ObservabilityMonitoring (logs, metrics, alerts), and Infrastructure (compute, networking, IaC). Use name patterns, shared technologies, and cross-reference with Code Graph imports (e.g., `loopback-connector-oracle` → Oracle DataLake node; `ElastiCache` imports → Redis node) when explicit relationship edges are not available.
 
 4. **Request-path ordering.** If the prompt touches user-facing flows, order the ApiGateway nodes into a request path (typically edge → DNS → CDN/WAF → gateway → load balancer → ingress) so the summary can show the full hop chain.
 
@@ -120,6 +121,7 @@ Intersect the functional + code results with the Architecture Graph to identify 
    - **Data roles for this prompt** — which touched data store is the source of truth, which is the indexed / cached / replicated copy; what reads vs. writes the prompt implies.
    - **Regional reach** — does the prompt cross regional shards, and if so, how does region routing happen (env var, header, tenant lookup).
    - **Async tail implications** — how writes from this prompt propagate through CDC / queues / notifications, and what the lag consequences are for the user-facing surface.
+   - **Message contract (per EventTopic)** — does the prompt change the topic's `payload` or `headers` (a field removed, renamed, retyped or newly required breaks consumers on the old shape — name them from the topic `description` and the code), its `ordering` / `partitionKey`, or add failure paths its `deadLetter` / retry topics must absorb? A new message type belongs as a new EventTopic under the broker that already carries the flow — mark it `+`; if the project has the flat shape with no broker node, say so instead of proposing a broker.
    - **Deployment coordination** — how many services must be redeployed together for a change implied by the prompt; whether shared code (e.g., duplicated query builders) forces multi-repo synchronization.
    - **Capacity / scaling pressure** — if the prompt implies a traffic-shape change (new filter, heavier query, fanout), which nodes absorb that pressure first.
    - **Reuse opportunities** — if a proposed change implies new cross-cutting capability (auth, notifications, search) but an existing Platform Service already provides it, call that out so the user doesn't build a duplicate.
@@ -321,7 +323,7 @@ Architecture Context:
   - Services: <service nodes exercised, with tech stack>
   - Agents: <agent / LLM-workflow nodes exercised on this flow>
   - DataLake: <stores read/written on this flow, noting source-of-truth vs index/cache>
-  - EventQueue: <queues / CDC / event buses that carry this flow's async tail>
+  - EventQueue: <broker → topic(s) that carry this flow's async tail, with any payload / ordering / DLQ change>
   - Observability: <log / metric surfaces for this flow>
   - Infrastructure: <compute / networking substrate>
 
@@ -438,6 +440,7 @@ In DETAILED mode this entire document is written to a Markdown file (per Step 1b
 | <marker> | Services | <node name> (`<id>`) | <one-line reason> |
 | <marker> | Agents | <node name> (`<id>`) | <one-line reason> |
 | <marker> | EventQueue | <node name> (`<id>`) | <one-line reason> |
+| <marker> | EventTopic | <topic name> in <EventQueue name> (`<id>`) | <payload / header / ordering / DLQ change, or why it carries the flow> |
 | <marker> | DataLake | <node name> (`<id>`) | <one-line reason> |
 | <marker> | ObservabilityMonitoring | <node name> (`<id>`) | <one-line reason> |
 | <marker> | Infrastructure | <node name> (`<id>`) | <one-line reason> |
