@@ -13,6 +13,7 @@ description: >
   the existing graph, commits in layer order, and verifies. Use when: generate architecture,
   generate architecture ontology, build the architecture graph, map this repo to the 8
   layers, ingest an architecture spec / Confluence page, derive topology from Terraform,
+  derive database schema from ORM models / migrations / graph labels,
   load the database schema into the architecture graph, document the system topology.
 argument-hint: "[repo-path | doc-path | confluence-url] [--project <name|uuid>] [--iac <path>] [--sql <path>] [--doc-only] [--no-schema]"
 ---
@@ -192,14 +193,41 @@ Read `references/architecture-ontology.md`. Assign each row to **exactly one** l
   `Services`; name them in the topic `description` (there are no producer/consumer fields). A database-backed polling
   queue still counts as EventQueue. EventTopic fields and rules: `architecture-ontology.md` → *The topic layer beneath EventQueue*.
 - **One DataLake per PHYSICAL database** — a second connection string means a second node.
-- **`DataLake.type`** (`Relational` | `Elastic` | `Non-Relational`) is **required and immutable after create**.
+- **`DataLake.type`** — always set it; it decides which schema can hang under the lake:
+
+  | type | Use for | Schema children |
+  |---|---|---|
+  | `Relational` | PostgreSQL (incl. pgvector), MySQL, SQL Server, Oracle, SQLite | DDLTable / DDLView / DDLProcedure / DDLSequence |
+  | `Elastic` | Elasticsearch, OpenSearch | ESIndex |
+  | `Non-Relational` | **document / wide-column** stores: MongoDB, DynamoDB, Cosmos DB, Cassandra, Firestore | NoSQLCollection |
+  | `Graph` | Neo4j, Neptune, ArangoDB, JanusGraph, Memgraph | GraphNodeType / GraphEdgeType / GraphIndex |
+  | `Key-Value` | Redis, Memcached, a file/PVC key-value store | none (schemaless) |
+  | `Object Store` | S3, Azure Blob, GCS, MinIO | none (schemaless) |
+
+  "Non-Relational" is NOT a catch-all — a graph DB is `Graph`, S3 is `Object Store`, Redis is `Key-Value`. The type can
+  be corrected (sync-nodes `update`) while the lake has no schema children; once it holds children it is fixed.
 - **Numeric fields are numbers** — `level`, `node_count`, `cpu_cores_total`, `storage_pb`. A descriptive string is rejected.
 - **Every node needs a `citation`.** No citation → do not commit.
 - **Fits no layer?** Do not force it, do not invent a layer — flag it in the gate.
 
-## Phase 5 — DataLake schema pass (when `.sql` / ES mappings exist)
+## Phase 5 — DataLake schema pass (every DataLake that has a schema)
 
-Skip if `--no-schema`, or if no schema sources were detected. **Read `references/db-schema-ingestion.md` before running this.**
+A lake whose type holds a schema (`Relational`, `Elastic`, `Non-Relational`, `Graph`) is **not done until its schema
+is in the graph**. Find the schema wherever it is declared — DDL files are only one source:
+
+| Store type | Where the schema is declared | How it gets into the graph |
+|---|---|---|
+| Relational | `.sql` DDL / migrations in SQL | bulk ingest as-is (below) |
+| Relational | **ORM models** — TypeORM/Sequelize/Prisma entities, JPA `@Entity`, EF Core `DbContext`, SQLAlchemy/Django models; **migration code** — Alembic, TypeORM/Knex/Flyway/Liquibase migrations | translate into **bare DDL** (one `CREATE TABLE` per table with columns, types, nullability, PK, FK `REFERENCES`, `CREATE INDEX` / unique constraints), write `.breeze/architecture/ddl/<lake-slug>.sql`, then the same bulk ingest. Cite the entity/migration files. When migrations and models disagree, migrations win (they are what ran). |
+| Elastic | index mappings / templates (JSON, code) | §5.3 of the reference |
+| Graph | label and relationship-type constants, OGM/entity classes, `MERGE`/`CREATE` Cypher, `CREATE INDEX` / `CREATE CONSTRAINT` statements | `GraphNodeType` per label (`name`, `properties: [{name, type, required}]`, `description`), `GraphEdgeType` per relationship type (`name`, `from`, `to` = label names, `properties`), `GraphIndex` per index/constraint (`name`, `kind` = range / unique / composite / fulltext / vector / existence, `definition`) — all as **sync-nodes ops linked to the DataLake** (`links: [{label: "DataLake", refs: [<lake id>]}]`), one `sync_nodes.py ops` write per lake. One edge type per (name, from, to). |
+| Non-Relational | schema classes (Mongoose, Pydantic/ODM models, DynamoDB table defs) | NoSQLCollection + NoSQLField via the REST endpoints in the reference |
+| Key-Value / Object Store | — | none: the backend refuses schema children under them |
+
+A lake with no declared schema anywhere (no DDL, no models, no migrations, no Cypher) is reported as such in Phase 9 —
+never silently left empty.
+
+Skip only with `--no-schema`. **Read `references/db-schema-ingestion.md` before running the relational / Elastic paths.**
 
 The essentials, in order:
 
