@@ -124,7 +124,7 @@ This is the **most commonly forgotten step**. Symptoms:
 - `existingcomponents.json` stuck at early state with few entries
 
 **Self-check prompt (run mentally before EVERY scenario):**
-> "Have I updated existingcomponents.json since the last Bulk_Update_Design_Nodes call? If NO → do it NOW."
+> "Have I updated existingcomponents.json since the last sync_nodes.py design write? If NO → do it NOW."
 
 ---
 
@@ -237,16 +237,8 @@ Pending/placeholder IDs are unreliable for cross-scenario deduplication. Next sc
 **Purpose:** Mark scenario as complete so it won't be reprocessed.
 
 **Steps:**
-```
-Update_Functional_Node(
-  uuid: <projectUuid>,
-  label: "Scenario",
-  id: <scenario UUID>,
-  data: { "isDesignGenerated": true },
-  citationId: [0],
-  citations: [{ "type": "document", "name": "skip", "inputText": "skip" }]
-)
-```
+Nothing to call: sync-nodes sets `isDesignGenerated: true` on the Scenario when it links the UserJourney to it.
+Check it with `Get_scenarios_by_uuid(isDesignGenerated="false")` if in doubt.
 
 **Why this must be last:**
 Only mark complete after ALL registries are updated. If you mark complete but registries are stale, the scenario appears "done" but produced incomplete/corrupt data.
@@ -261,7 +253,7 @@ Before moving to next scenario, verify ALL boxes checked:
 ⛔ PER-SCENARIO CHECKLIST (verify ALL before next scenario):
   □ Flow & page discovery greps executed (Type A + Type B + page nav)
   □ existingcomponents.json updated with new components (Step 6d)
-  □ Bulk_Update_Design_Nodes called (Step 6g)
+  □ Scenario written with sync_nodes.py design (Step 6g)
   □ existingcomponents.json synced from MCP with real IDs (Step 6h-post)
   □ Flow & Page registries updated AND written to disk (Step 6h)
   □ Scenario marked as processed (Step 6i)

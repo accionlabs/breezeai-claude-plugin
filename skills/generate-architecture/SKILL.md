@@ -109,8 +109,8 @@ Read the reference for a pass **before** running it — they carry the failure m
 1. Resolve `projectUuid` (see **## Project**). Cache it.
 2. Resolve URLs from `breeze.config.json`, overridable via `.breeze.json` (`apiBase`, `uiBaseUrl`).
 3. `Call_Get_Project_Details_(uuid)` once; cache `name`, `projectId`.
-4. **API key — needed only for the schema pass.** The 8-layer nodes are written via MCP (session-authenticated). The **DataLake schema pass is REST** and needs `apiKey` from `.breeze.json`. Resolve it **lazily**: only when Phase 5 will actually run. If absent, prompt once:
-   > Schema ingest uses the bulk REST endpoint (the only path that builds foreign-key edges). It needs a Breeze API key. Generate one at `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
+4. **API key — needed for the commit.** The 8-layer nodes are written through sync-nodes (REST) and the **DataLake schema pass is REST** too; both need `apiKey` from `.breeze.json` (or env `BREEZE_API_KEY`). Resolve it before Phase 8. If absent, prompt once:
+   > Writing the architecture graph uses the Breeze REST API. It needs a Breeze API key. Generate one at `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
 
    Save under `apiKey`; reply only "API key saved." **Never echo or log it.**
 
@@ -238,32 +238,36 @@ Render the full proposal **in the message** and wait. Do not commit first. Show:
 
 Loop until confirmed. Apply edits to the inventory.
 
-## Phase 8 — Commit in layer order
+## Phase 8 — Commit through sync-nodes (one transaction)
 
-1. Ensure the `Architectural` root exists; capture `architecturalId`.
-2. Commit in data-flow order so levels land consistently:
-   **UserExperience → ApiGateway → Services → Agents → EventQueue → DataLake → ObservabilityMonitoring → Infrastructure.**
-3. `create` → `Create_Architecture_Node`; `update` → `Update_Architecture_Node` with the matched `id`
-   (send only changed keys; **omit `type` on DataLake — immutable**).
-4. **EventTopics right after their EventQueue** — the queue's `id` must exist first:
-   `Create_Architecture_Node(label="EventTopic", data={name, kind, …}, event_queue_id=<EventQueue id>)`.
-   Create dead-letter topics before the main topics whose `deadLetter` names them. On update, never send `queueId`
-   (a topic cannot change queue), and send `payload` / `headers` / `routesTo` / `options` as the full list — each
-   replaces the stored value.
-5. **Then run the Phase-5 schema ingest** against the committed `dataLakeId`(s).
+All layer nodes are written in **one** sync-nodes request with the shared script, not one MCP call per node. It
+needs the Breeze API key (same as the schema ingest; see Bootstrap).
 
-### ⚠ LABEL PARAMETER
+1. Write `.breeze/architecture/ops.json` — `{"nodes": [ ... ]}`, one operation per inventory row, in data-flow order
+   **UserExperience → ApiGateway → Services → Agents → EventQueue → EventTopic → DataLake → ObservabilityMonitoring →
+   Infrastructure**:
+   - `create` → `{"op": "create", "label": "<bare layer name>", "ref": "<row key>", "set": {name, description, …}}`.
+     No parent link: the backend links every layer node to the project's `Architectural` root itself (and creates
+     the root if it is missing). The script adds `ifExists: "reuse"`, so a node already in the graph with the same
+     name is reused, never duplicated.
+   - `update` → `{"op": "update", "label": "<layer>", "ref": "<existing id>", "set": {changed keys only}}`
+     (**omit `type` on DataLake — immutable**).
+   - **EventTopic** → `create` with `"links": [{"label": "EventQueue", "refs": ["<queue row ref or existing id>"]}]`.
+     The queue can be created in the same request. Put dead-letter topics before the main topics whose `deadLetter`
+     names them. On update never send `queueId` (a topic cannot change queue); send `payload` / `headers` /
+     `routesTo` / `options` as the full list — each replaces the stored value.
+   - Object values are sent as JSON strings by the script; lists of strings (`protocols`, `technologies`) stay lists.
+2. Write:
+   ```bash
+   BREEZE_API_KEY="$KEY" python3 "<pluginRoot>/skills/shared/sync/sync_nodes.py" ops .breeze/architecture/ops.json \
+     --project "<uuid>" --api-base "<apiBase>"
+   ```
+   It dry-runs first — if any row is refused, **nothing** is written and `problems[]` names the row (`index`,
+   `label`, message): fix those rows and rerun. On success it prints `refs` (row ref → node id); store each id on
+   its inventory row (`committed: true`). A rerun is safe: an identical request replays, a changed one reuses.
+3. **Then run the Phase-5 schema ingest** against the committed DataLake id(s) (`refs[<datalake row>]`).
 
-`label` **must be the bare layer name**. The tool schema misleadingly lists `…Label`-suffixed
-values; those return a generic **400**.
-
-```
-✓ label: "Services"        → success
-✗ label: "ServicesLabel"   → 400 Bad Request
-```
-
-After each commit, mark the row `committed: true` with the returned `id` — a mid-run stop then
-resumes cleanly.
+`label` **must be the bare layer name** (`"Services"`, not `"ServicesLabel"`).
 
 ## Phase 9 — Verify & report
 
@@ -295,8 +299,8 @@ resumes cleanly.
 
 ## Idempotency & re-runs
 
-Safe to re-run: Phase 6 routes existing nodes to `Update`; `stream-ingest` and the schema
-endpoints merge by name. The inventory checkpoint lets you resume (skip `committed: true`) or
+Safe to re-run: Phase 6 routes existing nodes to `Update`, and every create carries `ifExists: "reuse"` so a node
+that already exists by name is reused; `stream-ingest` and the schema endpoints merge by name. The inventory checkpoint lets you resume (skip `committed: true`) or
 diff a new source against a prior pass.
 
 ## When NOT to use

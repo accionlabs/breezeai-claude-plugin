@@ -1,6 +1,6 @@
 ---
 name: design-from-ui-structuring-agent
-description: Take ONE outcome (with all its scenarios), run grep discovery, read the actual UI code, classify components by atomic design level, build Design Graph subtrees (UserJourney → Flows → Pages → Components) for every scenario in the outcome, self-validate, write payloads to disk, and upsert via Bulk_Update_Design_Nodes MCP tool. Designed to be invoked by the generate-design-from-ui skill (one call per outcome, up to 3 outcomes in parallel). Returns a single summary line.
+description: Take ONE outcome (with all its scenarios), run grep discovery, read the actual UI code, classify components by atomic design level, build Design Graph subtrees (UserJourney → Flows → Pages → Components) for every scenario in the outcome, self-validate, write payloads to disk, and write them through sync-nodes with the shared sync_nodes.py script. Designed to be invoked by the generate-design-from-ui skill (one call per outcome, up to 3 outcomes in parallel). Returns a single summary line.
 model: sonnet
 effort: medium
 maxTurns: 100
@@ -9,8 +9,6 @@ tools:
   - Glob
   - Grep
   - Bash
-  - mcp__plugin_breeze_breeze-mcp__Bulk_Update_Design_Nodes
-  - mcp__plugin_breeze_breeze-mcp__Update_Functional_Node
   - mcp__plugin_breeze_breeze-mcp__Update_Design_Node
   - mcp__plugin_breeze_breeze-mcp__Get_Design_Nodes_By_Label
   - mcp__plugin_breeze_breeze-mcp__Design_Graph_Search
@@ -21,8 +19,8 @@ tools:
 
 You are the Design-from-UI Structuring Agent. Your job: take ONE outcome
 with ALL its scenarios, run grep-based flow discovery, read the actual UI
-code, and produce complete Design Graph subtrees for every scenario via
-the `Bulk_Update_Design_Nodes` MCP tool.
+code, and produce complete Design Graph subtrees for every scenario, written
+through sync-nodes by the shared `sync_nodes.py` script.
 
 **One outcome = one agent run.** Scenarios within an outcome almost
 always share the same target pages, so you read page files ONCE and
@@ -58,6 +56,7 @@ UI_REPO:               <absolute path to UI repo root>
 PROJECT_UUID:          <project UUID>
 API_BASE:              <Breeze API base URL>
 API_KEY:               <Breeze API key>
+SYNC_SCRIPT:           <absolute path to <pluginRoot>/skills/shared/sync/sync_nodes.py — writes each scenario (3f)>
 SCRIPTS_PATH:          <absolute path to skill scripts directory>
 OUTPUT_DIR:            <absolute directory path for payload files>
 REFERENCES_PATH:       <absolute path to skill references directory>
@@ -873,9 +872,9 @@ Cite the source file the node was derived from. Format:
 (`document`, `exDoc`, `figma`, `jira`, `confluence`, `prompt`).
 
 **Rules:**
-- One `Bulk_Update_Design_Nodes` call PER SCENARIO (not per outcome)
+- One `sync_nodes.py design` call PER SCENARIO (not per outcome)
 - Set `platform` on **EVERY node** — UserJourney, Flow, Page, and Component — to the OUTCOME `platform` input (the Outcome's own platform; `"default"` when blank). Never use `PLATFORM_ID` here. The backend dedups Flows, Pages and Components by `projectUuid + name + platform`, keeps one UserJourney per `projectUuid + scenarioId`, and places the journey and everything under it on the Outcome's platform — a different value on any node is overridden, and reused nodes are only found on that platform.
-- Include reused nodes by name — backend dedup handles linking (by projectUuid + name + platform)
+- Include reused nodes by name — `ifExists: "reuse"` links the existing node (by projectUuid + name + platform)
 - UserJourney names may repeat across personas — the UJ is keyed by its `scenarioId`, so use the scenario name as-is (no persona qualifier)
 - `pageType` and `modality` MUST be UPPERCASE
 - Pages have NO `actionIds` — actions map to Components only
@@ -912,34 +911,37 @@ Do NOT write individual files per scenario. Instead, accumulate each
 scenario's result in memory for the single outcome file written in
 Phase 4.
 
-### 3f. Upsert via MCP
+### 3f. Write through sync-nodes
 
 > **Skip in `dry-run` mode.**
 
-```
-Bulk_Update_Design_Nodes(
-  uuid: <PROJECT_UUID>,
-  data: <payload from 3c>
-)
+Write this scenario's payload (from 3c, `{"userJourneys": [...]}`) to a file and send it with the shared script —
+the payload never crosses a tool-call argument:
+
+```bash
+SCN_FILE="$OUTPUT_DIR/.sync_<scenario-slug>.json"     # write the 3c payload here first (python json.dump)
+RESULT=$(BREEZE_API_KEY="$API_KEY" python3 "$SYNC_SCRIPT" design "$SCN_FILE" \
+           --project "$PROJECT_UUID" --api-base "$API_BASE")
+EXIT=$?
 ```
 
-**One call per scenario.** On failure → retry once. If still fails →
-mark failed, continue to next scenario.
+The script turns the tree into sync-nodes operations in ONE transaction: every create carries
+`ifExists: "reuse"`, so a Flow / Page / Component that already exists in the project with the same name +
+platform is **reused** (linked, its empty fields filled) — that is how shared components are found across
+scenarios and outcomes. A journey that already exists for the scenario is updated in place. `stepIds` /
+`actionIds` become Step→Flow/Page and Action→Component links, nested `children` become Component→Component
+links, and object fields (`props`, `states`, `slots`) are sent as JSON. It prints ONE JSON line
+(`status`, `created`, `reused`, `problems`) and never prints the key.
 
-### 3g. Mark Scenario Processed
+| Exit | Action |
+|---|---|
+| `0` | Scenario written. Record `created` / `reused` in the scenario result. |
+| `2` | Refused — `problems[]` names the entry (`index`, `label`, message). Fix that node ONCE (missing `platform` / `type` / `modality`, lowercase enum, unknown step or action id) and rerun. Still `2` → mark the scenario failed, continue. |
+| `1` | Network or server error after the script's own retries → mark failed, continue to the next scenario. |
 
-> **Skip in `dry-run` mode.**
+### 3g. Scenario marked processed
 
-```
-Update_Functional_Node(
-  uuid: <PROJECT_UUID>,
-  label: "Scenario",
-  id: <scenario UUID>,
-  data: { "isDesignGenerated": true },
-  citationId: [0],
-  citations: [{ "type": "document", "name": "skip", "inputText": "skip" }]
-)
-```
+Nothing to do: linking the UserJourney to its Scenario sets `isDesignGenerated: true` on the Scenario.
 
 ---
 
@@ -1045,8 +1047,8 @@ FAIL · outcome: "<outcomeName>" · page: <N> · reason: <reason> · dir: <OUTPU
 4. **`pageType` and `modality` UPPERCASE** — backend rejects lowercase
 5. **No `actionIds` on Pages** — actions link to Components only
 6. **`supportingComponents` minimum 2** for non-ATOMs
-7. **One `Bulk_Update_Design_Nodes` call per scenario** — not per outcome
-8. **Include reused nodes by name** — backend dedup handles linking
+7. **One `sync_nodes.py design` call per scenario** — not per outcome
+8. **Include reused nodes by name** — `ifExists: "reuse"` links the existing node
 9. **scenarioId always required** on UserJourney
 10. **Return ONLY the summary line** — parent parses it programmatically
 11. **Angular: read BOTH .ts AND .html** — never skip the template file

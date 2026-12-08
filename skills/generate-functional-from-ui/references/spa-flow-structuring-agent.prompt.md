@@ -27,6 +27,7 @@ LLM_PLATFORM:          {{llm_platform}}
 OUTPUT_PATH:           {{output_path}}
 API_BASE:              {{api_base}}
 API_KEY:               {{api_key}}
+SYNC_SCRIPT:           {{sync_script}}
 CODE_ONTOLOGY_ID:      {{code_ontology_id}}
 INDEXED_REPO_NAME:     {{indexed_repo_name}}
 

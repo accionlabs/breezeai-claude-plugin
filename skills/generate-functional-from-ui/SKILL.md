@@ -45,7 +45,7 @@ structurally in `action.apis[]`.
 | Code_Graph_Search | **OPTIONAL / conditional** — `Read`+`Grep` on local source is the backbone; use the graph only for a hard cross-file next-hop or a repo-wide inventory. Zero graph calls is a valid run. No cap when used. |
 | Step / Action quantity | **Guidance, not caps** — enumeration overrides |
 | Output validation | **Self-validation inside the sub-agent** (Phase 6: schema / rule-a / chain / forbidden / citations) with in-place repair — parent runs NO validators |
-| Upsert | **Sub-agent POSTs directly** to `/functional-graph/v2/upsert` (queue-backed embedding, no inline CPU spike) with `api-key:` header — no parent-side curl |
+| Write | **Sub-agent writes through sync-nodes** with `skills/shared/sync/sync_nodes.py` (`ifExists: "reuse"`, one transaction, `batchId` retry key, queue-backed embedding) — no parent-side curl |
 | Citations | `<repo_name>/<relative path>` enforced |
 
 ## Resources
@@ -393,6 +393,7 @@ Then load `references/spa-flow-structuring-agent.prompt.md` and substitute the `
 | `{{output_path}}` | the pre-computed `OUTPUT_PATH` above |
 | `{{api_base}}` | `apiBase` from Bootstrap step 2 |
 | `{{api_key}}` | `apiKey` from `.breeze.json` (NEVER echo, NEVER log) |
+| `{{sync_script}}` | absolute path to `<pluginRoot>/skills/shared/sync/sync_nodes.py` — the agent writes its payload with it (sync-nodes, reuse-by-name, retry-safe) |
 | `{{code_ontology_id}}` | `frontendCodeOntologyId` resolved in Bootstrap step 5 |
 | `{{indexed_repo_name}}` | `frontendRepoName` resolved in Bootstrap step 5 (server-side name, may differ from on-disk basename) |
 
@@ -527,7 +528,7 @@ Recommend the user resume with:
 
 `entrypoints.failed[]` holds per-(EP, persona) failures with reasons mapped to the agent's summary-line prefixes (`FAIL_VALIDATE`, `FAIL_WRITE`, `FAIL_UPSERT`). For each:
 
-- **`FAIL_UPSERT` only** — the payload is sound but the POST failed. Re-curl the same OUTPUT_PATH directly via `<API_BASE>/functional-graph/v2/upsert?embedding=true&llmPlatform=<LLM_PLATFORM>` with `api-key:` header. No re-spawn needed.
+- **`FAIL_UPSERT` only** — the payload is sound but the POST failed. Rerun `BREEZE_API_KEY=<key> python3 <pluginRoot>/skills/shared/sync/sync_nodes.py functional <OUTPUT_PATH> --project <uuid> --api-base <apiBase>` — it is safe to rerun (existing nodes are reused, a resend of the same payload replays). No re-spawn needed.
 - **`FAIL_VALIDATE` / `FAIL_WRITE`** — re-spawn the sub-agent with the same input block; the agent will regenerate from scratch. If the same failure repeats, inspect the OUTPUT_PATH on disk to understand the defect class, then patch the agent prompt.
 - **Recovery loop**: clear matching entries from `failed[]`, re-add `(epId, persona)` to `remaining[]` (or pass explicitly via continue prompt), resume the skill.
 

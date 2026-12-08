@@ -9,7 +9,7 @@ description: >
   enumerates DTO / enum / validation fields, runs a branch & error-path audit,
   traces side effects, self-validates (schema / rule-a / chain / persona /
   citations / coverage / polymorphic split), writes the payload to disk, and
-  POSTs directly to /functional-graph/v2/upsert with an api-key header (no MCP
+  writes through sync-nodes (shared sync_nodes.py, api-key header, no MCP
   argument-size clipping). Use when: generate functional from backend, backend
   to functional, backend functional pass.
 argument-hint: "[repo-path]"
@@ -63,7 +63,7 @@ inventory in context; it reads a single summary line back from each sub-agent.
 | Branch & error paths | Implicit | **Mandatory Phase 2.5** — error/rejection branches, guard / transaction / idempotency / retry constraints captured |
 | Side-effect coverage | Step 6.5 parent validator | **Self-validated inside the sub-agent** (Phase 6) with in-place repair |
 | Output validation | Parent runs Rule A / Rule B / coverage | **Self-validation inside the sub-agent** (Phase 6: schema / rule-a / chain / persona / citations / coverage / polymorphic) — parent runs NO validators |
-| Upsert | MCP `bulk_update_functional_nodes` (arg-size limit clips large payloads) | **Sub-agent POSTs directly** to `/functional-graph/v2/upsert` with `api-key:` header via `curl --data-binary @file` — payload never crosses a tool-call argument, so it is never truncated |
+| Upsert | MCP `bulk_update_functional_nodes` (arg-size limit clips large payloads) | **Sub-agent writes through sync-nodes** with `skills/shared/sync/sync_nodes.py` from the file on disk (`ifExists: \"reuse\"`, one transaction, `batchId` retry key) — payload never crosses a tool-arg limit |
 | Citations | File paths | `<repo_name>/<relative path>` enforced; backend paths only |
 
 ## Resources
@@ -268,6 +268,7 @@ Load `references/backend-flow-structuring-agent.prompt.md` and substitute the `{
 | `{{output_path}}` | the pre-computed `OUTPUT_PATH` above |
 | `{{api_base}}` | `apiBase` from Bootstrap step 4 |
 | `{{api_key}}` | `apiKey` from `.breeze.json` (NEVER echo, NEVER log) |
+| `{{sync_script}}` | absolute path to `<pluginRoot>/skills/shared/sync/sync_nodes.py` — the agent writes its payload with it (sync-nodes, reuse-by-name, retry-safe) |
 | `{{code_ontology_id}}` | `backendCodeOntologyId` resolved in Bootstrap step 7 |
 | `{{indexed_repo_name}}` | `backendRepoName` resolved in Bootstrap step 7 |
 | `{{shared_functional_path}}` | absolute path to the **shared functional SSOT** dir — `<pluginRoot>/skills/shared/functional` (sibling of this skill, i.e. `<this skill dir>/../shared/functional`). The agent reads `core.md` + `system-overlay.md` from here for the canonical rules (ADR 0001). Mirrors the UI pass's `{{shared_functional_path}}`. |
@@ -387,7 +388,7 @@ When context budget hits ~75%, flush the current checkpoint and stop. Resume wit
 
 `entrypoints.failed[]` holds per-EP failures mapped to the agent's summary-line prefixes (`FAIL_VALIDATE`, `FAIL_WRITE`, `FAIL_UPSERT`). For each:
 
-- **`FAIL_UPSERT` only** — the payload is sound but the POST failed. Re-curl the same OUTPUT_PATH directly via `<apiBase>/functional-graph/v2/upsert?embedding=true&llmPlatform=<LLM_PLATFORM>` with the `api-key:` header. No re-spawn needed.
+- **`FAIL_UPSERT` only** — the payload is sound but the POST failed. Rerun `BREEZE_API_KEY=<key> python3 <pluginRoot>/skills/shared/sync/sync_nodes.py functional <OUTPUT_PATH> --project <uuid> --api-base <apiBase>` — it is safe to rerun (existing nodes are reused, a resend of the same payload replays). No re-spawn needed.
 - **`FAIL_VALIDATE` / `FAIL_WRITE`** — re-spawn the sub-agent with the same input block. If the same failure repeats, inspect the OUTPUT_PATH on disk to understand the defect class, then patch the agent prompt.
 - **Recovery loop**: clear matching entries from `failed[]`, re-add `epId` to `remaining[]`, resume the skill.
 

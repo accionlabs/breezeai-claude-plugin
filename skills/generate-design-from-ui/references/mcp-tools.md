@@ -21,10 +21,10 @@
 
 | Tool | Purpose |
 |---|---|
-| `Bulk_Update_Design_Nodes` | **PRIMARY** — create entire UserJourney tree per scenario |
+| `Bulk_Update_Design_Nodes` | Not used for writes any more — writes go through `skills/shared/sync/sync_nodes.py design` (sync-nodes) |
 | `Create_Design_Node` | Create a single node with per-node citations (not idempotent — 400 on duplicate name; for a UserJourney with `scenarioId`, 400 when that scenario already has a UJ — one per scenario, on any platform) |
 | `Update_Design_Node` | Update metadata fields on existing nodes |
-| `Update_Functional_Node` | Mark scenario as processed (`isDesignGenerated=true`) |
+| `Update_Functional_Node` | Not needed to mark a scenario — sync-nodes sets `isDesignGenerated=true` when it links the journey |
 | `Delete_Design_Node` | Remove nodes when replacing |
 
 ---
@@ -69,24 +69,19 @@ END LOOP
 
 ## Write Protocol
 
-**This skill writes to the design graph EXCLUSIVELY via
-`Bulk_Update_Design_Nodes`** — one call per scenario. Never batch
-multiple scenarios in one call.
+**This skill writes to the design graph EXCLUSIVELY through sync-nodes**, with the shared script
+`<pluginRoot>/skills/shared/sync/sync_nodes.py design <scenario payload file>` — one call per scenario.
+Never batch multiple scenarios in one call.
 
-**Backend dedup:** Nodes are matched by `projectUuid + name + platform`
-(case-insensitive). If existing, new parent edges are created and
-parent ID arrays (`userJourneyIds[]`, `flowIds[]`, `pageIds[]`) are
-appended to. No `Update_Design_Node` calls needed for linking.
+**Reuse:** every create carries `ifExists: "reuse"`. A Flow / Page / Component that already exists with the same
+`projectUuid + name + platform` (case-insensitive) is linked and only its empty fields are filled; a journey that
+already exists for the scenario is updated in place. No `Update_Design_Node` calls are needed for linking.
 
-**`existingcomponents.json` update is a BLOCKING GATE** — must
-complete before every `Bulk_Update_Design_Nodes` call.
+**`existingcomponents.json` update is a BLOCKING GATE** — must complete before every write.
 
-**Post-upsert:** update Flow & Page registries with names (for local
-dedup checking). No MCP sync needed for components — the pre-upsert
-registry update (Step 6d) is sufficient since dedup is by name.
+**Post-write:** update Flow & Page registries with names (for local dedup checking).
 
-**Mark processed:** `Update_Functional_Node` with
-`isDesignGenerated: true` after successful upsert.
+**Mark processed:** automatic — linking the journey to its Scenario sets `isDesignGenerated: true`.
 
 ---
 

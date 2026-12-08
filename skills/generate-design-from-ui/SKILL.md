@@ -81,7 +81,7 @@ reads actual code for accurate component discovery.
 
 ## Outputs
 
-- **Design graph** updated via `Bulk_Update_Design_Nodes` (called by sub-agents)
+- **Design graph** written through sync-nodes by the sub-agents (`skills/shared/sync/sync_nodes.py design`, reuse by name + platform)
 - **`design-progress.json`** -- checkpoint for multi-session resume
 - **One outcome file per sub-agent** in `{OUTPUT_BASE}/` for audit:
   `design_{outcome_slug}.json` (page 1) or
@@ -662,6 +662,7 @@ Read `references/design-structuring-agent.prompt.md` and substitute:
 | `{{api_base}}` | Breeze API base URL (from `.breeze.json` or `breeze.config.json`) |
 | `{{api_key}}` | Breeze API key (from `.breeze.json`) |
 | `{{scripts_path}}` | absolute path to `skills/generate-design-from-ui/scripts/` |
+| `{{sync_script}}` | absolute path to `<pluginRoot>/skills/shared/sync/sync_nodes.py` — the sub-agent writes each scenario with it |
 | `{{output_dir}}` | `{OUTPUT_BASE}/` |
 | `{{skill_references_path}}` | absolute path to references directory |
 | `{{component_registry_path}}` | absolute path to `existingcomponents.json`, or `"none"` |
