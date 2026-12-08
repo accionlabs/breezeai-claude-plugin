@@ -70,6 +70,48 @@ def get_payload(full):
         return full["payload"]
     return full
 
+# ---------------------------------------------------------------- update mode (/breeze:update-graph)
+# An update payload edits existing nodes: a node with "id" is updated in place (it keeps the citations it already
+# has in the graph), a node with "_context": true is an unchanged anchor that only carries its children, and the
+# root may hold "deletes" / "extraOps". Checks run on the changed and new nodes only.
+UPDATE = False
+LEVEL_KEYS = [("personas", "outcomes"), ("outcomes", "scenarios"), ("scenarios", "steps"), ("steps", "actions"), ("actions", None)]
+
+def is_update_payload(payload):
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("deletes") or payload.get("extraOps"):
+        return True
+    def walk(nodes, depth):
+        for n in nodes or []:
+            if isinstance(n, dict) and (n.get("_context") or n.get("id")):
+                return True
+            child = LEVEL_KEYS[depth][1]
+            if child and walk(n.get(child), depth + 1):
+                return True
+        return False
+    return walk(payload.get("personas"), 0)
+
+def prune_anchors(payload):
+    """Drop anchors that carry no changed / new descendant; keep the anchors on the path to a change."""
+    def walk(nodes, depth):
+        kept = []
+        for n in nodes or []:
+            child = LEVEL_KEYS[depth][1]
+            if child:
+                n[child] = walk(n.get(child), depth + 1)
+            if not n.get("_context") or (child and n.get(child)):
+                kept.append(n)
+        return kept
+    payload["personas"] = walk(payload.get("personas"), 0)
+    return payload
+
+def anchor(node):
+    return UPDATE and isinstance(node, dict) and bool(node.get("_context"))
+
+def existing(node):
+    return UPDATE and isinstance(node, dict) and bool(node.get("id"))
+
 def get_audit(full):
     if isinstance(full, dict) and isinstance(full.get("audit"), dict):
         return full["audit"]
@@ -86,7 +128,8 @@ def iter_actions(payload):
             for s in o.get("scenarios", []):
                 for st in s.get("steps", []):
                     for a in st.get("actions", []):
-                        yield pname, a
+                        if not anchor(a):
+                            yield pname, a
 
 def first_word(name):
     return re.split(r"\s+", str(name).strip())[0].lower() if name else ""
@@ -119,10 +162,35 @@ def cmd_schema(full, args):
         emit(False, ["jsonschema not installed (pip install jsonschema) — degrade to prose checks"])
         sys.exit(3)
     schema = json.load(open(SCHEMA_PATH, encoding="utf-8"))
+    if UPDATE:
+        payload = schema_view(payload)
     errs = []
     for e in sorted(Draft202012Validator(schema).iter_errors(payload), key=lambda e: list(e.path)):
         errs.append({"path": "/".join(str(x) for x in e.path), "message": e.message})
     finish(not errs, errs)
+
+def schema_view(payload):
+    """Update payload -> plain payload for the schema: update keys removed; an anchor's missing required text is
+    filled with a placeholder (the real value is in the graph and is not being changed)."""
+    import copy
+    p = copy.deepcopy(payload)
+    p.pop("deletes", None); p.pop("extraOps", None)
+    def walk(nodes, depth):
+        for n in nodes or []:
+            ctx = n.pop("_context", False)
+            n.pop("id", None)
+            if ctx or depth >= 2:
+                if depth == 2 and not n.get("description"):
+                    n["description"] = "(unchanged)"
+                if depth == 4 and ctx and n.get("description") is None:
+                    n["description"] = "(unchanged)"
+            for a in n.get("apis") or []:
+                a.pop("id", None); a.pop("_context", None)
+            child = LEVEL_KEYS[depth][1]
+            if child:
+                walk(n.get(child), depth + 1)
+    walk(p.get("personas"), 0)
+    return p
 
 def cmd_rule_a(full, args):
     payload = get_payload(full)
@@ -196,8 +264,9 @@ def cmd_citations(full, args):
     NAMEKEY = {"scenario": "scenario", "step": "step", "action": "action"}
     def check(node, level):
         cites = node.get("citations", []) or []
-        # (1) mandatory-presence on the specific levels
-        if level in REQUIRED and len(cites) == 0:
+        # (1) mandatory-presence on the specific levels (update mode: an anchor or an existing node keeps the
+        #     citations it already has in the graph; only new nodes must bring one)
+        if level in REQUIRED and len(cites) == 0 and not anchor(node) and not existing(node):
             nm = node.get(NAMEKEY.get(level, level)) or node.get("name") or "?"
             errs.append({"level": level, "name": nm, "error": "missing_citation",
                          "fix": f"{level} '{nm}' has no citations[] — add at least one citation to the {level}: "
@@ -413,12 +482,12 @@ def cmd_descriptions(full, args):
     for p in personas(payload):
         for o in p.get("outcomes", []):
             for s in o.get("scenarios", []):
-                if blank(s.get("description")):
+                if blank(s.get("description")) and not anchor(s) and not existing(s):
                     errs.append({"level": "scenario", "name": s.get("scenario"),
                                  "fix": "add a non-empty description (what the scenario accomplishes)"})
                 for st in s.get("steps", []):
                     for a in st.get("actions", []):
-                        if blank(a.get("description")):
+                        if blank(a.get("description")) and not anchor(a) and not existing(a):
                             errs.append({"level": "action", "name": a.get("action"),
                                          "fix": "add a non-empty description (field metadata / constraint / input→output of the operation)"})
     finish(not errs, errs)
@@ -467,10 +536,17 @@ def main():
     ap.add_argument("--repo-name")
     ap.add_argument("--repo-root")
     ap.add_argument("--seed-file")
+    ap.add_argument("--update", action="store_true",
+                    help="update payload (ids, _context anchors, deletes/extraOps); auto-detected when present")
     args = ap.parse_args()
     if args.check == "citations" and not args.repo_name:
         print(json.dumps({"ok": False, "errors": ["citations requires --repo-name"]})); sys.exit(2)
     full = load_full()
+    global UPDATE
+    pl = get_payload(full)
+    UPDATE = args.update or is_update_payload(pl)
+    if UPDATE and isinstance(pl, dict):
+        prune_anchors(pl)
     # --kind is OPTIONAL: when a kind-taking check omits it, auto-detect from the
     # single persona. A per-skill shim injects a strict --kind to assert a half.
     if args.check in ("rule-a", "persona", "coverage") and not args.kind:

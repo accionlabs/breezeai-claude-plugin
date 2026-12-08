@@ -21,13 +21,23 @@ Usage:
   sync_nodes.py ops        <ops.json>     --project <uuid> [--api-base URL] [--dry-run]
 
 <payload.json> may be the bare payload, or a wrapper with "payload" (functional upsert body) or
-"data" (design). `ops` sends a ready {"nodes": [...]} body (architecture) with the same retry,
+"data" (design).
+
+Update runs (update-graph) send the AFTER state of the nodes they touch: a node that carries "id"
+is updated in place (its "set" = the given fields; its children are walked as usual); with
+"_context": true it is not touched at all and only anchors its children; a node
+without "id" is created (reused if an identical name exists under the same parent). Two optional
+top-level keys finish the change in the same transaction:
+  "deletes":  [{"label": "Scenario", "id": "<id>", "reason": "..."}]   -> delete ops
+  "extraOps": [ready sync-nodes ops]                                    -> e.g. a "move" (links + unlink) to a new parent
+An "update" op never changes a node's parent (the server ignores its links): use "move" for that. `ops` sends a ready {"nodes": [...]} body (architecture) with the same retry,
 batchId and reuse defaults.
 
 Auth: env BREEZE_API_KEY, else apiKey in the nearest .breeze.json. API base: --api-base, env
 BREEZE_API_BASE, else apiBase in .breeze.json / breeze.config.json. The key is never printed.
 
-Prints ONE JSON line: {"status": "ok"|"invalid"|"error", "http": n, "created": n, "reused": n,
+Prints ONE JSON line: {"status": "ok"|"invalid"|"error", "http": n, "byOp": {"create": n, "update": n,
+"delete": n, "move": n}, "created": n (new nodes), "reused": n,
 "replayed": bool, "ops": n, "batchId": "...", "refs": {ref: id}, "problems": [...]}.
 Exit code 0 = written (or dry run valid), 2 = refused by validation, 1 = other error.
 """
@@ -52,7 +62,7 @@ FUNCTIONAL_LEVELS = [
     ("actions", "Action", "action", "apis"),
 ]
 # Keys of a payload node that are structure, not properties.
-STRUCTURE_KEYS = {"id", "citations", "outcomes", "scenarios", "steps", "actions", "apis",
+STRUCTURE_KEYS = {"id", "_context", "citations", "outcomes", "scenarios", "steps", "actions", "apis",
                   "flows", "pages", "components", "children", "stepIds", "actionIds",
                   "scenarioId", "pageIds"}
 
@@ -111,6 +121,8 @@ class Builder:
         return f"{prefix}{self.n}"
 
     def create(self, label, node, links, prefix):
+        if node.get("id") and node.get("_context"):  # an unchanged ancestor, only there to hang children on
+            return node["id"]
         if node.get("id"):  # an existing node named by id: update it in place, no create
             op = {"op": "update", "label": label, "ref": node["id"], "set": props(node)}
             if node.get("citations"):
@@ -190,6 +202,16 @@ def ready_ops(body):
         if isinstance(op.get("set"), dict) and op.get("label") != "EventTopic":
             op["set"] = {k: (json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else v) for k, v in op["set"].items()}
     return nodes or []
+
+
+def tail_ops(body):
+    """Deletes and extra ops an update run sends after its creates / updates (same transaction)."""
+    out = []
+    for d in body.get("deletes") or []:
+        if d.get("label") and d.get("id"):
+            out.append({"op": "delete", "label": d["label"], "ref": d["id"]})
+    out += ready_ops(body.get("extraOps") or [])
+    return out
 
 
 # ── transport ────────────────────────────────────────────────────────────────────────────────────
@@ -356,13 +378,17 @@ def send(nodes, project, base, key, dry_run, extra):
     st, resp, nodes = settle(nodes, project, base, key, extra)
     body = dict(extra, nodes=nodes)
     batch = hashlib.sha256(json.dumps([project, body], sort_keys=True).encode()).hexdigest()[:40]
-    summary = {"ops": len(nodes), "batchId": f"plugin.{batch}"}
+    by_op = {}
+    for n in nodes:
+        by_op[n.get("op")] = by_op.get(n.get("op"), 0) + 1
+    summary = {"ops": len(nodes), "byOp": by_op, "batchId": f"plugin.{batch}"}
     if st != 200 or (isinstance(resp, dict) and resp.get("valid") is False):
         return 2 if st in (200, 400) else 1, dict(summary, status="invalid" if st in (200, 400) else "error",
                                                 http=st, problems=problems_of(resp)[:25])
     if dry_run:
         reuses = sum(1 for n in resp.get("nodes") or [] if n.get("reusesExisting"))
-        return 0, dict(summary, status="ok", http=st, dryRun=True, created=len(nodes) - reuses, reused=reuses, problems=[])
+        return 0, dict(summary, status="ok", http=st, dryRun=True, created=by_op.get("create", 0) - reuses,
+                       reused=reuses, problems=[])
 
     body["batchId"] = summary["batchId"]
     delays = [0, 5, 15, 30, 60]
@@ -376,7 +402,7 @@ def send(nodes, project, base, key, dry_run, extra):
     if st == 200:
         refs = resp.get("data") or {}
         reused = resp.get("reused") or []
-        return 0, dict(summary, status="ok", http=st, created=len(refs) - len(reused), reused=len(reused),
+        return 0, dict(summary, status="ok", http=st, created=max(0, len(refs) - len(reused)), reused=len(reused),
                        replayed=bool(resp.get("replayed")), refs=refs, problems=[])
     return (2 if st == 400 else 1), dict(summary, status="invalid" if st == 400 else "error", http=st,
                                         problems=problems_of(resp)[:25])
@@ -401,11 +427,16 @@ def main():
         print(json.dumps({"status": "error", "problems": [{"message": f"cannot read {a.file}"}]}))
         return 1
     if a.kind == "functional":
-        nodes = functional_ops(src.get("payload", src))
+        body = src.get("payload", src)
+        nodes = functional_ops(body)
     elif a.kind == "design":
-        nodes = design_ops(src.get("data", src.get("payload", src)))
+        body = src.get("data", src.get("payload", src))
+        nodes = design_ops(body)
     else:
+        body = None
         nodes = ready_ops(src)
+    if isinstance(body, dict):
+        nodes += tail_ops(body)
     if a.print_ops:
         print(json.dumps({"nodes": nodes}, indent=1, ensure_ascii=False))
         return 0
