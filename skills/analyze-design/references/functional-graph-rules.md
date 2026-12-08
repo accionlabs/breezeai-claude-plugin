@@ -273,15 +273,18 @@ if semantically the same**.
 
 **Flows — LINK before CREATE:**
 1. Check existing Flows via `Get_Design_Nodes_By_Label(label: "Flow")` for match by `(name, modality)`
-2. Match found → `Update_Design_Node` to append `stepIds[]` → omit
-   from bulk payload (flow + all its pages/components already exist)
-3. No match → create in bulk payload
+2. Match found → list it in the payload by exact name + `platform`
+   (no `id`) with this scenario's `stepIds[]` and no pages — the write
+   reuses it and adds the journey + step links (its pages/components
+   already exist)
+3. No match → create in the payload
 
 **Pages — LINK before CREATE:**
 1. Check existing Pages via `Get_Design_Nodes_By_Label(label: "Page")` for match by `(name, pageType, modality)`
-2. Match found → `Update_Design_Node` to append `stepIds[]` /
-   `actionIds[]` → omit from payload (page + components already exist)
-3. No match → create in bulk payload
+2. Match found → list it in the payload by exact name + `platform`
+   (no `id`) with the step's `stepIds[]` and no components — the write
+   reuses it and adds the links (its components already exist)
+3. No match → create in the payload
 
 **Components — REUSE via design graph search:**
 1. Check by `designSystemRef` (exact match)
@@ -330,15 +333,14 @@ if semantically the same**.
 | `Get_Design_Nodes_By_Label` | Paginate existing design nodes by type, or fetch by id / relationship via `filters` (`{"id": {"$in": [...]}}`, `{"flowIds": "<flow id>"}`) |
 | `Design_Graph_Search` | Semantic search for dedup |
 
-### Mutation Tools
+### Writes
 
-| Tool | Purpose |
+No MCP mutation tools. Every write goes through sync-nodes with the shared script:
+
+| Command | Purpose |
 |---|---|
-| `Bulk_Update_Design_Nodes` | **PRIMARY** — create entire UserJourney tree per scenario |
-| `Create_Design_Node` | Create a single node with per-node citations (not idempotent — 400 on duplicate name) |
-| `Update_Design_Node` | Link additional stepIds/actionIds to existing nodes |
-| `Update_Functional_Node` | Mark scenario as processed (`isDesignGenerated=true`) |
-| `Delete_Design_Node` | Remove nodes when replacing |
+| `sync_nodes.py design <scenario payload>` | **PRIMARY** — write the whole UserJourney tree for one scenario; existing Flow / Page / Component with the same name + platform are reused and linked |
+| `sync_nodes.py ops <ops file>` | Edits outside a new tree: `update` (changed keys of a node by id), `delete`, `move` (re-parent: `links` to the new parent + `unlink` from the old) |
 
 ### Parameter Naming (CRITICAL)
 
@@ -352,12 +354,12 @@ if semantically the same**.
 
 ## Write Protocol
 
-**This skill writes to the design graph EXCLUSIVELY via
-`Bulk_Update_Design_Nodes`** — one call per scenario. Never batch
-multiple scenarios in one call.
+**This skill writes to the design graph EXCLUSIVELY through sync-nodes**,
+with `<pluginRoot>/skills/shared/sync/sync_nodes.py design <scenario payload file>`
+— one call per scenario. Never batch multiple scenarios in one call.
 
-**Mark processed:** `Update_Functional_Node` with
-`isDesignGenerated: true` after successful upsert.
+**Mark processed:** automatic — linking the journey to its Scenario sets
+`isDesignGenerated: true`.
 
 ---
 
@@ -366,7 +368,7 @@ multiple scenarios in one call.
 | Pitfall | Symptom | Fix |
 |---|---|---|
 | Missing TEMPLATE | Page has no layout structure | Mandatory for every Page |
-| Batching multiple scenarios | Low per-scenario quality | One bulk call per scenario |
+| Batching multiple scenarios | Low per-scenario quality | One `sync_nodes.py design` call per scenario |
 | Classifying all components as ORGANISM | Flat hierarchy | Use all atomic design levels |
 | Naming templates after pages | Non-reusable templates | Name by layout pattern |
 | Bulk-fetching functional graph | Memory overflow | Fetch incrementally per scenario |

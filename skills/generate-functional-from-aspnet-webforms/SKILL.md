@@ -37,7 +37,7 @@ argument-hint: "[repo-path]"
 
 This skill is project-bound — it needs a `projectUuid`. Resolve it per `CLAUDE.md` at the plugin root: a `--project <name|uuid>` flag, a bare UUID, or a natural-language project hint in the prompt → otherwise the `projectUuid` in `.breeze.json`. A per-invocation override applies to that invocation only and must NOT mutate `.breeze.json`. If no project resolves, list accessible projects via `Call_List_Project_` and ask the user to pick (or run `/breeze:project setup`). Announce the active project on the first response line: `Project: <name> (<uuid>)`. Auth handling on Breeze MCP 401s is covered in `CLAUDE.md` (point the user at `/breeze:project auth`).
 
-> **API key:** required — the sub-agents POST the upsert directly via REST. Collect it on-demand (Bootstrap step 5).
+> **API key:** required — the sub-agents write the graph through the REST sync-nodes endpoint (`skills/shared/sync/sync_nodes.py`). Collect it on-demand (Bootstrap step 4).
 
 ## What this skill does
 
@@ -79,8 +79,8 @@ Human actions stay platform-agnostic and user-observable (the forbidden-UI-word 
 
 ## Resources
 
-- **Per-EP end-to-end agent (Phase 1)** — `agents/aspnet-webforms-flow-structuring-agent.md` (plugin root). Invokable as `subagent_type: "breeze:aspnet-webforms-flow-structuring-agent"`. Takes ONE (UI EP, persona) and traces the WHOLE chain in a single run — `.aspx`/`.ascx` markup + code-behind → façade → WCF/in-process service → repository → SQL — emitting BOTH the User subtree and the System subtree under ONE shared Outcome (the join is intrinsic: same run, verbatim Outcome name; no cross-agent hand-off). It **self-dedups persona-scoped** via the functional read tools (`Get_all_personas` / `Get_all_outcomes_for_a_persona_id` / `Get_all_scenarios_for_a_outcome_id` / `Get_all_steps_actions_for_a_scenario_id`): the Outcome is shared across personas by NAME (that is the join), but Scenario/Step/Action are scoped to the current persona and must never bleed across personas. The save/submit action links its real mechanism (`Postback` to the `.aspx`, or the ASMX/WCF SOAP op if AJAX-saved); empty `apis` only for pure input/selection. Self-validates and upserts; returns a one-line summary.
-- **Installed System-only-sweep agent (Phase 2)** — `agents/backend-flow-structuring-agent.md` (plugin root). Invokable as `subagent_type: "breeze:backend-flow-structuring-agent"`. Used ONLY for the Phase-2 sweep of background entry points with no human trigger (WCF/ASMX SOAP operations, scheduled/service handlers). Reads the operation + injected repositories, traces side effects to SQL, self-validates, upserts. It **attaches to an existing Outcome** when `EXISTING_NEIGHBORHOOD` scores > 0.6 (verbatim name reuse).
+- **Per-EP end-to-end agent (Phase 1)** — `agents/aspnet-webforms-flow-structuring-agent.md` (plugin root). Invokable as `subagent_type: "breeze:aspnet-webforms-flow-structuring-agent"`. Takes ONE (UI EP, persona) and traces the WHOLE chain in a single run — `.aspx`/`.ascx` markup + code-behind → façade → WCF/in-process service → repository → SQL — emitting BOTH the User subtree and the System subtree under ONE shared Outcome (the join is intrinsic: same run, verbatim Outcome name; no cross-agent hand-off). It **self-dedups persona-scoped** via the functional read tools (`Get_all_personas` / `Get_all_outcomes_for_a_persona_id` / `Get_all_scenarios_for_a_outcome_id` / `Get_all_steps_actions_for_a_scenario_id`): the Outcome is shared across personas by NAME (that is the join), but Scenario/Step/Action are scoped to the current persona and must never bleed across personas. The save/submit action links its real mechanism (`Postback` to the `.aspx`, or the ASMX/WCF SOAP op if AJAX-saved); empty `apis` only for pure input/selection. Self-validates and writes both halves through sync-nodes in one transaction (`sync_nodes.py functional`); returns a one-line summary.
+- **Installed System-only-sweep agent (Phase 2)** — `agents/backend-flow-structuring-agent.md` (plugin root). Invokable as `subagent_type: "breeze:backend-flow-structuring-agent"`. Used ONLY for the Phase-2 sweep of background entry points with no human trigger (WCF/ASMX SOAP operations, scheduled/service handlers). Reads the operation + injected repositories, traces side effects to SQL, self-validates, writes through sync-nodes. It **attaches to an existing Outcome** when `EXISTING_NEIGHBORHOOD` scores > 0.6 (verbatim name reuse).
 - **Installed discovery agent (Phase 0.3)** — `agents/backend-entrypoint-discovery-agent.md` (plugin root). Invokable as `subagent_type: "breeze:backend-entrypoint-discovery-agent"`. Does the token-heavy repo globbing/reading and writes `entrypoints.json`, returning only a summary line — so the parent's context stays lean. It **already covers this app class**: its **monolith mode** enumerates `*Facade`/`*Service`/`*Manager` methods as `Internal` `service-operation` entry points (the façade seam), plus **WCF/ASMX** SOAP operations and **queue/cron** handlers, with mechanical persona routing. Phase 1 uses these entries to resolve each façade seam to `{seedFile, seedLine}`.
 - This skill introduces the **`aspnet-webforms` end-to-end agent** for the per-EP pass and reuses the installed **discovery** + **backend-flow** agents for Phase 0.3 discovery and the Phase-2 System-only sweep.
 - `detect-personas` skill — used at the persona gate (Phase 0.2).
@@ -99,7 +99,7 @@ Human actions stay platform-agnostic and user-observable (the forbidden-UI-word 
 
 - **Functional graph** updated with **both** User scenarios and joined System/External scenarios (idempotent merge by Outcome name).
 - **`OUTPUT_BASE/entrypoints.json`** — the UI reachability buckets from 0.1: **`primaryEntryPoints[]`** (own subagent run), **`foldedControls[]`** (passed to their parent EP as `MOUNTED_CONTROLS`, no own run), **`sharedControls[]`** (one run, reused via dedup), **`orphans[]`** (flagged for human review, never generated) — plus the discovery agent's `entryPoints[]` (Internal `service-operation` = façade seam, SOAP, queue/cron/service), `personas[]`, and per-EP checkpoint. Each `foldedControls[]` entry records its `parentEntryPoint` + `mountedVia`; each `orphans[]` entry records `why` (no route / no static ref / no metadata mount / not a template).
-- **Per-EP payload files**: `OUTPUT_BASE/dm_ep{NN}_{persona}_{slug}.json` (human) and `OUTPUT_BASE/dm_sys_{Class}.{Method}.json` (System) — audit + replay.
+- **Per-EP payload files**: `OUTPUT_BASE/dm_ep{NN}_{persona}_{slug}.json` (human) and `OUTPUT_BASE/dm_ep{NN}_system_{persona}_{slug}.json` (System) — audit + replay (resend with `sync_nodes.py functional`).
 - **`companionSurfaces` (in `entrypoints.json`)** — the Phase-3.1 coverage matrix: for a hybrid repo, the detected SPA frontend / REST-API backend surfaces that are out of scope here, each with the sibling skill + folder to run next (`{surface, folder, skill, status, sharedBusinessTier}`). Empty/explicitly-none for a pure Web Forms monolith.
 
 ---
@@ -111,12 +111,13 @@ Human actions stay platform-agnostic and user-observable (the forbidden-UI-word 
 1. Resolve `projectUuid` (see **## Project**). Cache it.
 2. **Resolve URLs** from `breeze.config.json` (plugin root), overridable per-project via `.breeze.json`: `apiBase` (Breeze backend), `uiBaseUrl` (Breeze UI). Placeholders `<apiBase>`/`<uiBaseUrl>` — never hardcode hosts.
 3. `Call_Get_Project_Details_(uuid=<projectUuid>)` once; cache `name` → passed to agents as `PROJECT_NAME`.
-4. **Resolve `apiKey`** (required — sub-agents upsert directly). Check `.breeze.json`; if missing, prompt with the standard wording:
-   > This skill upserts via REST directly (avoids MCP argument-size limits). It needs a Breeze API key. Generate one at `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll save it to `.breeze.json` (make sure that's in `.gitignore`).
+4. **Resolve `apiKey`** (required — sub-agents write through sync-nodes directly). Check `.breeze.json`; if missing, prompt with the standard wording:
+   > This skill writes the graph through the Breeze REST API (sync-nodes; avoids MCP argument-size limits). It needs a Breeze API key. Generate one at `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll save it to `.breeze.json` (make sure that's in `.gitignore`).
 
    Save under `apiKey`; respond only "API key saved." **Never echo/log the key.**
 5. **Resolve the repo's `codeOntologyId`** (for `Code_Graph_Search` scoping): `.breeze.json` → `targetRepos.monolithCodeOntologyId`/`monolithRepoName`, else `Call_List_Repositories_(projectUuid)` and match the on-disk basename to an indexed repo with `fileCount > 0` and `status:"active"` (sole-repo fast path; ask once if ambiguous). Persist both. If none indexed → stop and tell the user to run `/breeze:onboard-repository` first. Cache `CODE_ONTOLOGY_ID` + `INDEXED_REPO_NAME`.
 6. Resolve `SHARED_FUNCTIONAL_PATH` = `<pluginRoot>/skills/shared/functional` (absolute).
+7. Resolve `SYNC_SCRIPT` = `<pluginRoot>/skills/shared/sync/sync_nodes.py` (absolute) — passed to every sub-agent; they write their payloads with it (sync-nodes, `ifExists: "reuse"`, one transaction, payload-derived `batchId`, so a rerun never duplicates).
 
 ## Phase -1 — Resolve the repo & confirm it's a Web Forms monolith
 
@@ -209,14 +210,14 @@ For each UI EP in `remaining[]`, and for each `persona` in `ep.personas[]`, in p
 
 **1. (removed) dedup is agent-side.** The parent does not pre-query or pass `EXISTING_NEIGHBORHOOD`. The `aspnet-webforms` agent runs its own persona-scoped dedup read-back (Functional_Graph_Search + `Get_all_*`) against the live graph in its Phase 5, right before writing.
 
-**2. Spawn the end-to-end agent** — `breeze:aspnet-webforms-flow-structuring-agent`. ONE call per (EP, persona) produces **both** halves (User subtree + joined System subtree) in a single run — there is no separate System spawn and no cross-agent hand-off. Pre-compute `OUTPUT_PATH_HUMAN = OUTPUT_BASE/dm_ep{NN}_{persona}_{slug}.json` and `OUTPUT_PATH_SYSTEM = OUTPUT_BASE/dm_ep{NN}_system_{slug}.json`. Resolve the façade seam(s) this EP calls to `{seedFile, seedLine}` from the discovery agent's `Internal` `service-operation` entries in `entrypoints.json` (fallback `Grep`/`Code_Graph_Search`), and pass them as hints. Render its input block:
+**2. Spawn the end-to-end agent** — `breeze:aspnet-webforms-flow-structuring-agent`. ONE call per (EP, persona) produces **both** halves (User subtree + joined System subtree) in a single run — there is no separate System spawn and no cross-agent hand-off. Pre-compute `OUTPUT_PATH_HUMAN = OUTPUT_BASE/dm_ep{NN}_{persona}_{slug}.json` and `OUTPUT_PATH_SYSTEM = OUTPUT_BASE/dm_ep{NN}_system_{persona}_{slug}.json` (persona in the name: two personas of one EP run in parallel and must not share a file). Resolve the façade seam(s) this EP calls to `{seedFile, seedLine}` from the discovery agent's `Internal` `service-operation` entries in `entrypoints.json` (fallback `Grep`/`Code_Graph_Search`), and pass them as hints. Render its input block:
 ```
 PERSONA: <persona>            ENTRY_POINT: { route, kind(page|control|master), title }
 SEED_FILE: <abs path to .aspx/.ascx markup>   CODE_BEHIND: <abs .aspx.cs/.ascx.cs>
 REPO: { name: <basename>, root: <abs repo path> }
 PROJECT_UUID / PROJECT_NAME / PLATFORM (resolved in Phase -1 — set on every Outcome) / LLM_PLATFORM: AWSBEDROCK
 OUTPUT_PATH_HUMAN / OUTPUT_PATH_SYSTEM
-API_BASE / API_KEY (never echo)
+API_BASE / API_KEY (never echo)   SYNC_SCRIPT: <pluginRoot>/skills/shared/sync/sync_nodes.py
 CODE_ONTOLOGY_ID / INDEXED_REPO_NAME   SHARED_FUNCTIONAL_PATH
 FACADE_SEAM_HINTS: [ { "op": "<Class>.<Method>", "seedFile": "...", "seedLine": N } ]
 MOUNTED_CONTROLS: [ { "file": "<abs .ascx>", "codeBehind": "<abs .ascx.cs>", "mountedVia": "detailview-relationship|dashlet|search|inline-newrecord|register", "role": "subpanel|search|inline-create" } ]
@@ -225,7 +226,20 @@ SCOPE: <confirmed façade/service scope from Phase 0.5>
 ```
 `MOUNTED_CONTROLS` = the `foldedControls[]` this EP hosts (from 0.1 reachability), resolved for this EP: a DetailView's subpanels (via `DETAILVIEWS_RELATIONSHIPS`), its search control, its inline-create control. The agent **reads each mounted control's code-behind and folds its flows into THIS EP's scenario** (extra Steps/Actions under the same Outcome) — they are NOT separate runs. `sharedControls[]` are NOT passed here (they get their own one-time run and are reused via dedup); `orphans[]` are never passed.
 
-The agent: reads markup + code-behind **+ every `MOUNTED_CONTROLS` entry**, traces each action to its façade → service → repository → SQL, emits the **User** subtree (each action links its real mechanism — `Postback`/SOAP/none; folded-control flows appear as additional steps under the same Outcome) AND the **System** subtree under the **same Outcome name** (intrinsic join), self-dedups persona-scoped via the functional read tools (Outcome shared by name across personas; Scenario/Step/Action scoped to the current persona), self-validates, and upserts **both** payloads. Returns two summary lines (human + system HTTP status + functionalId).
+The agent: reads markup + code-behind **+ every `MOUNTED_CONTROLS` entry**, traces each action to its façade → service → repository → SQL, emits the **User** subtree (each action links its real mechanism — `Postback`/SOAP/none; folded-control flows appear as additional steps under the same Outcome) AND the **System** subtree under the **same Outcome name** (intrinsic join), self-dedups persona-scoped via the functional read tools (Outcome shared by name across personas; Scenario/Step/Action scoped to the current persona), self-validates, and writes **both** payloads through sync-nodes in ONE request (User + System personas together, so the two halves land together or not at all). Returns ONE summary line:
+```
+OK · EP "<title>" [<persona>] · http: 200 · created: <N> · reused: <N> · human (…) + system (…) | Outcome "<name>" | seams=… | dedup: … | paths: <HUMAN>, <SYSTEM>
+FAIL_VALIDATE · … | FAIL_WRAPPER · … | FAIL_UPSERT · EP "<title>" [<persona>] · http: <status> · paths: … · note: <first problem>
+```
+
+| Summary | Action |
+|---|---|
+| `OK · ` | Continue to step 3. |
+| `FAIL_VALIDATE` / `FAIL_WRAPPER` | Record in `entrypoints.failed[]` with the reason. Re-spawn once later; continue. |
+| `FAIL_UPSERT` | Record in `failed[]` with `reason: "upsert"` + HTTP status. The two OUTPUT files are the replay artifact — resend them with `sync_nodes.py functional` (below); no re-spawn. |
+| no summary line / anything else | The agent returned before its write finished (or crashed). If both OUTPUT files exist, the **parent** sends them once, User file first: `BREEZE_API_KEY=… python3 <pluginRoot>/skills/shared/sync/sync_nodes.py functional "$OUTPUT_PATH_HUMAN" --project <uuid> --api-base <apiBase>`, then the same for `$OUTPUT_PATH_SYSTEM` — existing nodes are reused and an identical payload replays, so this never duplicates. Both `status: ok` → treat as `OK`; otherwise record in `failed[]`. If a file is missing, re-run the (EP, persona) once. |
+
+**The parent never runs validators and never writes — the agent owns both. The one exception is re-sending stranded OUTPUT files (row above).**
 
 **3. Read back both payloads** from `OUTPUT_PATH_HUMAN` / `OUTPUT_PATH_SYSTEM` for the checkpoint. Extract the **created Outcome name** (the join anchor) and the set of **façade/service seams** `<Class>.<Method>` the System half persisted.
 
@@ -246,7 +260,7 @@ The agent: reads markup + code-behind **+ every `MOUNTED_CONTROLS` entry**, trac
 | **Inbound webhook / partner callback** | ✅ yes (`External System`) | external-initiated |
 | **Server-*initiated* push** (e.g. a SignalR broadcast from a job) | ✅ yes | not the client-called hub method (that's UI-triggered) |
 
-For each entry point that qualifies (✅), spawn `breeze:backend-flow-structuring-agent` (parallel batches of 3) with `PERSONA = System` (or `External System` for inbound partner calls), `ENTRY_POINT = { url, operation, subType: scheduled-job|queue-consumer|event-handler|webhook }`, `SEED_FILE`/`SEED_LINE` from discovery, and a fresh dedup `EXISTING_NEIGHBORHOOD` (these own their Outcomes — no human half; but their `SqlProc` side effects still **dedup/attach** to System scenarios a UI pass already created).
+For each entry point that qualifies (✅), spawn `breeze:backend-flow-structuring-agent` (parallel batches of 3) with `PERSONA = System` (or `External System` for inbound partner calls), `ENTRY_POINT = { url, operation, subType: scheduled-job|queue-consumer|event-handler|webhook }`, `SEED_FILE`/`SEED_LINE` from discovery, `SYNC_SCRIPT` (same path as Phase 1 — the agent writes through sync-nodes with it), and a fresh dedup `EXISTING_NEIGHBORHOOD` (these own their Outcomes — no human half; but their `SqlProc` side effects still **dedup/attach** to System scenarios a UI pass already created).
 
 > **If the app has no scheduler/queue/webhook, Phase 2 is empty — that's correct, not a gap.** The whole backend is then covered by the Phase-1 UI passes. Record the skipped-because-UI-triggered and other-frontend entry points in `entrypoints.json` (`backendDisposition`: `absorbed` / `other-frontend` / `unreached` / `phase2`) so nothing looks silently dropped.
 

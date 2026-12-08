@@ -150,15 +150,45 @@ Based on the findings, provide a prioritized action list:
 Ask the user:
 "Would you like me to fix any of these issues?"
 
-If yes, for each fix type:
+If yes, write the fixes through **sync-nodes** with the shared script — not the MCP functional write tools
+(`Call_Update_Functional_Node_`, `Delete_Functional_Node`, `Merge_Functional_Nodes`). Collect one confirmed batch as
+ready ops in `.breeze/validate-functional/fixes-<n>.json` and send it in one transaction:
 
-- **Empty nodes:** Ask whether to populate with steps/actions or remove
-- **Duplicates:** Ask whether to merge or differentiate names
+```json
+{"nodes": [
+  {"op": "update", "label": "Action", "ref": "<action id>", "set": {"action": "Confirm the order", "description": "…"}},
+  {"op": "move", "label": "Scenario", "ref": "<scenario id>",
+   "links": [{"label": "Outcome", "refs": ["<surviving outcome id>"]}], "unlink": [{"label": "Outcome", "refs": ["<duplicate outcome id>"]}]},
+  {"op": "delete", "label": "Outcome", "ref": "<duplicate outcome id>"}
+]}
+```
+
+```bash
+RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops .breeze/validate-functional/fixes-<n>.json \
+           --project <projectUuid> --api-base <apiBase>)
+EXIT=$?
+```
+
+The script needs the Breeze API key (env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`; if neither, ask once and
+point at `<uiBaseUrl>/mcp/generate/key`; never echo it). Run it in the foreground (Bash timeout ≥ 300000 ms). It
+dry-runs first — a refused op means nothing in the batch is written; `problems[]` names it (`index`, `label`,
+message). Exit `0` written · `2` refused (fix the named op once and rerun) · `1` network/server error (rerun the same
+command once; an identical batch replays, never writes twice).
+
+For each fix type:
+
+- **Empty nodes:** Ask whether to populate with steps/actions (`create` ops with `ifExists: "reuse"` and a link to
+  the parent, e.g. `{"op": "create", "label": "Step", "ref": "s1", "set": {"step": "…"}, "links": [{"label": "Scenario", "refs": ["<id>"]}]}`)
+  or remove (`delete`; deleting a scenario or step deletes its children)
+- **Duplicates:** Ask whether to merge or differentiate names. Merge = `move` each child of the duplicate to the
+  surviving node, then `delete` the duplicate, in the same batch. Differentiate = `update` the name field
+  (`persona` / `outcome` / `scenario` / `step` / `action`)
 - **Missing descriptions:** Generate descriptions using `Search_Documents` MCP
-  for business logic detail, then `Call_Update_Functional_Node_`
+  for business logic detail, then `update` (`set: {"description": …}`)
 - **UI-verb violations:** Propose platform-agnostic rewrites, then
-  `Call_Update_Functional_Node_`
-- **Forbidden personas:** Propose merge target, then update
+  `update` the `action` / `step` name
+- **Forbidden personas:** Propose merge target, then `move` the persona's outcomes to it and `delete` the
+  forbidden persona
 
 Always confirm each batch of changes with the user before executing.
 

@@ -35,7 +35,7 @@ Project-bound — needs a `projectUuid`. Resolve per `CLAUDE.md` at the plugin r
 the user to pick (or run `/breeze:project setup`). Announce the active project on line 1:
 `Project: <name> (<uuid>)`. Breeze MCP 401 handling is in `CLAUDE.md` (`/breeze:project auth`).
 
-> **API key:** required — the per-app sub-agent POSTs upserts directly. Collected on-demand below.
+> **API key:** required — the per-app sub-agent writes both halves through sync-nodes (REST, `api-key:` header). Collected on-demand below.
 
 ## What this skill does
 
@@ -53,7 +53,7 @@ generate-functional-from-metadata        → MAPL metadata apps             (thi
 **Architecture (delegated discovery + rooted per-app sub-agents):** the parent only orchestrates
 and runs the persona gate. **Discovery** is delegated to `breeze:metadata-application-discovery-agent`
 (invoked ONCE; writes `applications.json`). The deep **per-app work** — reading the MAPL +
-screens/filters/Java, enumerating fields, building + self-validating the two halves, and upserting
+screens/filters/Java, enumerating fields, building + self-validating the two halves, and writing them through sync-nodes
 — runs inside `breeze:metadata-flow-structuring-agent`, **one sub-agent per application, in parallel
 batches of up to 3**. The parent never holds a payload or raw file content; it reads one summary
 line per sub-agent.
@@ -62,7 +62,7 @@ line per sub-agent.
 
 - **Discovery agent** `agents/metadata-application-discovery-agent.md` → `breeze:metadata-application-discovery-agent`. Inventories all apps once.
 - `references/metadata-application-discovery-agent.prompt.md` — discovery input renderer.
-- **Per-app agent** `agents/metadata-flow-structuring-agent.md` → `breeze:metadata-flow-structuring-agent`. Per-app depth, dual subtree, field-coverage gate, dual upsert.
+- **Per-app agent** `agents/metadata-flow-structuring-agent.md` → `breeze:metadata-flow-structuring-agent`. Per-app depth, dual subtree, field-coverage gate, writes both halves with `../shared/sync/sync_nodes.py`.
 - `references/metadata-flow-structuring-agent.prompt.md` — per-app input renderer.
 - `references/rules.md` — metadata record types, MAPLQ verb mapping, apis[] typing, persona rules, field-capture gate.
 - Schema + word lists live in the **single source of truth** `../shared/functional/{upsert.schema.json, verbs.json}` (ADR 0001). Persona = any string, one persona per payload.
@@ -93,15 +93,15 @@ line per sub-agent.
 2. **Resolve URLs** from `breeze.config.json` (plugin root), overridable via `.breeze.json`:
    `apiBase` (Breeze backend) and `uiBaseUrl` (Breeze UI). `<apiBase>`/`<uiBaseUrl>` are runtime placeholders — never hardcode.
 3. **Resolve `apiKey`** (required): check `.breeze.json`. If missing, prompt:
-   > This skill upserts via REST directly. It needs a Breeze API key.
+   > This skill writes the graph through the Breeze REST API (sync-nodes). It needs a Breeze API key.
    > Generate one at: `<uiBaseUrl>/mcp/generate/key` — paste it back; I'll save it to `.breeze.json` (keep it in `.gitignore`).
 
    Save under `apiKey`. Do NOT echo it; reply only "API key saved." **Never** print the key.
 4. `Call_Get_Project_Details_(uuid=<projectUuid>)` once; cache `name` → passed as `PROJECT_NAME`.
-5. **Upsert paths** (passed to the per-app agent): BOTH halves use v2 —
-   `HUMAN_UPSERT_PATH = SYSTEM_UPSERT_PATH = /functional-graph/v2/upsert` with `embedding=true`.
-   (v2 queues embeddings to the SQS worker fleet = scalable; v1 `/functional-graph/upsert` embeds
-   in-process on the API node = slow. v2 puts no enum restriction on the persona name.)
+5. **Write path** (passed to the per-app agent as `SYNC_SCRIPT`): `<pluginRoot>/skills/shared/sync/sync_nodes.py`.
+   The agent writes each half with `sync_nodes.py functional <half file>` → `POST <apiBase>/graph-sync/<projectUuid>/sync-nodes`,
+   one transaction per half: every create carries `ifExists: "reuse"` (same name under the same parent is reused,
+   never duplicated) and a payload-derived `batchId` (a resend replays). Re-running an app is therefore safe.
    (Code-graph onboarding is OPTIONAL for metadata apps —
    the agent reads files directly; `Code_Graph_Search`/`Functional_Graph_Search` are used only as
    available. Skip `/breeze:onboard-repository` unless you want code-graph search.)
@@ -192,7 +192,7 @@ rather than per app — re-run discovery rather than proceeding.
 # PER-APP LOOP (parallel batches of up to 3)
 
 Process `remaining[]` (app ids) in **batches of up to 3**. EPs (apps) are independent — each is its
-own pair of upserts. For each batch: run Step 1–2 per app (cheap, parent-side), spawn the batch
+own pair of sync-nodes writes. For each batch: run Step 1–2 per app (cheap, parent-side), spawn the batch
 concurrently (Step 3), then Step 4–5 per app as each returns. Finish a batch before starting the
 next so the checkpoint mutates atomically. Drop batch size to 1 near context budget.
 
@@ -215,8 +215,8 @@ Render `references/metadata-flow-structuring-agent.prompt.md`, substituting the 
 addresses discovery found with no MAPL declaration), `shared_framework_brief` (the contents of
 `shared-framework-brief.md` from Phase 0b — inject it, do not make the agent re-read `submodules/`),
 the Breeze coordinates (`project_uuid`,
-`project_name`, `platform` (read from `.breeze.json → functionalGraph.platform`; defaults to `"default"`), `module_type` (from the app's module classifier if available, else `null`), `llm_platform="AWSBEDROCK"`, `api_base`, `api_key`, `human_upsert_path`,
-`system_upsert_path`), the two output paths, `validators_path` (this skill's `validators/` absolute
+`project_name`, `platform` (read from `.breeze.json → functionalGraph.platform`; defaults to `"default"`), `module_type` (from the app's module classifier if available, else `null`), `llm_platform="AWSBEDROCK"`, `api_base`, `api_key_file` (absolute path to the `.breeze.json` holding `apiKey` — never the key itself),
+`sync_script` = absolute path to `<pluginRoot>/skills/shared/sync/sync_nodes.py`), the two output paths, `validators_path` (this skill's `validators/` absolute
 dir), `shared_functional_path` (the shared SSOT dir `<pluginRoot>/skills/shared/functional` — the agent
 reads `core.md` + `human-overlay.md` + `system-overlay.md` from here, same as the UI/backend passes),
 and `rules_path` (this skill's `references/rules.md` absolute path = the metadata MAPL overlay). (No `existing_neighborhood_json` — the agent self-dedups against the live graph.)
@@ -224,21 +224,23 @@ and `rules_path` (this skill's `references/rules.md` absolute path = the metadat
 ## Step 3 — Spawn the batch (concurrently)
 
 Emit up to 3 `Agent(subagent_type="breeze:metadata-flow-structuring-agent", …)` calls in ONE message.
-Each self-validates (incl. `field-coverage`==1.0), writes both halves to disk, POSTs both upserts,
+Each self-validates (incl. `field-coverage`==1.0), writes both halves to disk, writes both through sync-nodes,
 and returns ONE summary line:
 ```
-OK · app: <id> · human: <http|skipped> · system: <http> · outcomes: 1 · scenarios: N · steps: N · actions: N · apis: N · fields: <declared>/<referenced> · cgs: N · pathH: … · pathS: …
+OK · app: <id> · human: <http|skipped> · system: <http> · outcomes: 1 · scenarios: N · steps: N · actions: N · apis: N · fields: <declared>/<referenced> · cgs: N · created: N · reused: N · pathH: … · pathS: …
 ```
 Branch on prefix: `OK ·` → Step 4/5. `FAIL_VALIDATE` / `FAIL_WRITE` / `FAIL_UPSERT` → record in
 `applications.failed[]` with the reason; the OUTPUT_PATH file is the replay artifact; continue.
 **`fields: N/N` must be equal — that is the 100%-capture proof.** If a sub-agent reports
 `fields: 10/9`, treat as `FAIL_VALIDATE` (coverage gate breached).
 
-**The parent never runs validators and never POSTs — the agent owns both.**
+**No summary line, or anything else:** the agent returned before its writes finished (or crashed). For each OUTPUT_PATH that exists (System first, then Human), the **parent** sends it once: `BREEZE_API_KEY=… python3 <pluginRoot>/skills/shared/sync/sync_nodes.py functional "<path>" --project <uuid> --api-base <apiBase>` — an identical payload replays or reuses, so this never duplicates. Both `status: ok` → treat as `OK`; otherwise record in `failed[]`. If an OUTPUT_PATH is missing, re-run the app once.
 
-## Step 4 — Verify (post-upsert)
+**The parent never runs validators and never writes — the agent owns both. The one exception is re-sending a stranded OUTPUT_PATH (above).**
 
-For 2–3 scenario descriptions from the upserted halves, `Functional_Graph_Search` and confirm
+## Step 4 — Verify (post-write)
+
+For 2–3 scenario descriptions from the written halves, `Functional_Graph_Search` and confirm
 `score > 0.4`. Confirm BOTH persona halves now resolve under the shared Outcome (the link worked).
 
 ## Step 5 — Checkpoint
@@ -266,8 +268,9 @@ The skill reads `{metadataRoot}/.breeze-metadata-output/applications.json`, skip
 `remaining[]`. Discovery is never re-run while that checkpoint exists.
 
 ## Failure recovery
-`applications.failed[]` maps to the agent prefixes. `FAIL_UPSERT` only → re-curl the saved
-`metadata_app*_*.json` `payload` to the right path with the `api-key:` header (no re-spawn).
+`applications.failed[]` maps to the agent prefixes. `FAIL_UPSERT` only → rerun
+`BREEZE_API_KEY=<key> python3 <pluginRoot>/skills/shared/sync/sync_nodes.py functional <metadata_app*_*.json> --project <uuid> --api-base <apiBase>`
+for the failed half (no re-spawn) — safe to rerun: existing nodes are reused, a resend of the same payload replays.
 `FAIL_VALIDATE` (incl. field-coverage) / `FAIL_WRITE` → re-spawn with the same input; if it repeats,
 inspect the payload file on disk, then patch the agent prompt. Recovery loop: clear from `failed[]`,
 re-add the app id to `remaining[]`, resume.

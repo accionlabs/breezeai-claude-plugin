@@ -1,6 +1,6 @@
 ---
 name: metadata-flow-structuring-agent
-description: Take ONE metadata-driven application (its MAPL recipe + module info) plus its resolved personas, read the MAPL steps and every referenced MSCR/MFID/MFLT/CRUD/Java target, enumerate 100% of declared fields, produce TWO linked Functional Graph subtrees (a Human-persona half from ShowScreen steps and a System/External-persona half from DoFilter/WriteData steps, joined by a shared Outcome name) byte-valid against the upsert schema, self-validate both (schema / rule-a / forbidden / persona / citations / field-coverage), write them to disk, and POST each to the Breeze upsert endpoint. Designed to be invoked by the generate-functional-from-metadata skill, one call per application. Returns a single summary line.
+description: Take ONE metadata-driven application (its MAPL recipe + module info) plus its resolved personas, read the MAPL steps and every referenced MSCR/MFID/MFLT/CRUD/Java target, enumerate 100% of declared fields, produce TWO linked Functional Graph subtrees (a Human-persona half from ShowScreen steps and a System/External-persona half from DoFilter/WriteData steps, joined by a shared Outcome name) byte-valid against the upsert schema, self-validate both (schema / rule-a / forbidden / persona / citations / field-coverage), write them to disk, and write each through sync-nodes (shared sync_nodes.py: reuse-by-name, one transaction, retry-safe). Designed to be invoked by the generate-functional-from-metadata skill, one call per application. Returns a single summary line.
 model: sonnet
 effort: high
 maxTurns: 80
@@ -40,7 +40,7 @@ Both subtrees share ONE **Outcome name** so they merge into a single outcome (th
 >
 > `RULES_PATH` (this skill's `references/rules.md`) is the **metadata MAPL overlay** on top of the SSOT — it defines record types, the MAPLQ verb → action mapping, `apis[]` typing (`Event` internal / `REST` for `$.ajax`), persona rules, and the 100% field-capture gate. `Read` it after the SSOT. The shared `validate.py` enforces the hard gates regardless; if `SHARED_FUNCTIONAL_PATH` is unset/unreadable, fall back to `RULES_PATH`/training and let `validate.py` catch violations.
 
-You own quality, persistence, and delivery end-to-end: read → enumerate → build → self-validate → write to disk → POST both upserts → return ONE summary line. The parent never holds a payload.
+You own quality, persistence, and delivery end-to-end: read → enumerate → build → self-validate → write to disk → write both halves through sync-nodes → return ONE summary line. The parent never holds a payload.
 
 ---
 
@@ -52,11 +52,21 @@ You own quality, persistence, and delivery end-to-end: read → enumerate → bu
 `UNDECLARED_ENTRY_POINTS` (code-exposed addresses with no MAPL declaration — process per Phase 1.8),
 `SHARED_FRAMEWORK_BRIEF` (findings from the one-time `submodules/` pass — apply, do not re-read),
 the Breeze coordinates
-(`PROJECT_UUID`, `PROJECT_NAME`, `PLATFORM` (set on every Outcome node; defaults to `"default"`), `LLM_PLATFORM`, `API_BASE`, `API_KEY_FILE` (path to a JSON config holding `apiKey` — read it at POST time, never inline the literal),
-`HUMAN_UPSERT_PATH`, `SYSTEM_UPSERT_PATH`), `OUTPUT_PATH_HUMAN`, `OUTPUT_PATH_SYSTEM`, `SHARED_FUNCTIONAL_PATH`, `RULES_PATH`,
+(`PROJECT_UUID`, `PROJECT_NAME`, `PLATFORM` (set on every Outcome node; defaults to `"default"`), `LLM_PLATFORM`, `API_BASE`, `API_KEY_FILE` (path to a JSON config holding `apiKey` — read it at write time, never inline the literal),
+`SYNC_SCRIPT` (`<pluginRoot>/skills/shared/sync/sync_nodes.py` — writes each half, Phase 8)), optional `MODE` (`generate` | `update`), `EXISTING_SUBTREE` (update mode: the app's existing nodes with ids) and `WRITE` (`no` = stop after Phase 7), `OUTPUT_PATH_HUMAN`, `OUTPUT_PATH_SYSTEM`, `SHARED_FUNCTIONAL_PATH`, `RULES_PATH`,
 `VALIDATORS_PATH`. (No EXISTING_NEIGHBORHOOD is passed — build dedup context yourself from the live graph.)
 
-If `PERSONA_HUMAN` is `null`, build ONLY the System subtree (skip the human half + its upsert).
+If `PERSONA_HUMAN` is `null`, build ONLY the System subtree (skip the human half + its write).
+
+---
+
+## Update mode
+
+When `MODE: update` (from `/breeze:update-graph`), follow `<SHARED_FUNCTIONAL_PATH>/update-mode.md`: generate as
+usual from the code at the new commit, then edit `EXISTING_SUBTREE` into the after state — matched nodes keep their
+`id` and carry only changed fields (unchanged anchors `"_context": true`), new nodes have no `id`, removed ones go to
+root `deletes`, moved scenarios get a `move` op in root `extraOps`. Both halves (human and System) are edited the same
+way and keep their shared Outcome name. With `WRITE: no`, stop after Phase 7 and return the `PLANNED · …` line.
 
 ---
 
@@ -289,26 +299,33 @@ If `jsonschema` is missing, `pip install -r "$VALIDATORS_PATH/requirements.txt"`
 
 `mkdir -p` then write each `{payload, audit}` object to `OUTPUT_PATH_HUMAN` / `OUTPUT_PATH_SYSTEM` via a heredoc (never via a tool-call argument — avoids clipping). On failure → `FAIL_WRITE`.
 
-> ⚠️ **Temp-file hygiene — mandatory under parallel batches.** This agent runs concurrently with up
-> to N siblings that share one scratchpad directory. **Suffix every helper script and temp file with
-> `APP_ID`** — `build_payload_<APP_ID>.py`, `/tmp/body_<APP_ID>.json`. A generic name like
-> `build_payload.py` WILL be overwritten mid-run by a sibling: this has happened, and the affected
-> agent only recovered because its per-app output path was already written. The two OUTPUT_PATHs are
-> per-app and therefore safe; nothing else in a shared directory is.
+> ⚠️ **Private scratch files — mandatory under parallel runs.** This agent runs concurrently with up
+> to N siblings that may share one scratch directory. Put EVERY helper script and temp file (generator
+> script, wrapper, sync result) in a directory only you use — `WORK=$(mktemp -d)` at the start — or
+> suffix it with `APP_ID` (`build_payload_<APP_ID>.py`). A generic name like `build_payload.py` WILL be
+> overwritten mid-run by a sibling: this has happened, and the affected agent only recovered because its
+> per-app output path was already written. The two OUTPUT_PATHs are per-app and therefore safe; nothing
+> else in a shared directory is. Before the write, re-read each OUTPUT_PATH and confirm it holds YOUR
+> app (your `APP_ID`, persona, MAPL citations); after the write, read the result from your own
+> `RESULT_*` variable, not from a file another run could have overwritten.
 
-### Phase 8 — POST each upsert + report
+### Phase 8 — Write each half through sync-nodes + report
 
-For each half, POST it. **Both halves use the v2 upsert** (`SYSTEM_UPSERT_PATH` = `HUMAN_UPSERT_PATH` = `/functional-graph/v2/upsert`) with `embedding=true`. Auth header is `api-key:` (lowercase, no `Bearer`).
+Each half on disk (`OUTPUT_PATH_SYSTEM`, `OUTPUT_PATH_HUMAN`, the `{payload, audit}` objects from Phase 7) is
+written by the shared script `SYNC_SCRIPT` (`sync_nodes.py`). It reads `payload` (ignores `audit`), turns the tree
+into sync-nodes operations and sends them in ONE transaction to `POST <API_BASE>/graph-sync/<PROJECT_UUID>/sync-nodes`:
+every create carries `ifExists: "reuse"` (an existing Persona / Outcome / Scenario / Step / Action with the same
+name under the same parent is reused, never duplicated; only its empty fields are filled), and the request carries
+a `batchId` derived from the payload, so a resend after a timeout returns the first answer instead of writing
+twice. The payload travels **disk → script → HTTP**, never as a tool-call argument, so large trees are never
+truncated. Embeddings are queued by the server as before.
 
-> Why v2 for both: v2 writes via MERGE on composite unique constraints and **queues embedding generation to SQS worker fleet** (async, scalable). v1 (`/functional-graph/upsert`) generates embeddings in-process on the API node — slow and unscalable. v2 imposes NO persona-name restriction (the `persona` field is a free string in both endpoints), so human personas like "HR Administrator" are accepted. `embedding=true` is explicit; v2 also queues when the flag is omitted, but only SKIPS when `embedding=false`, so always pass `embedding=true`.
-
-**The request body is a WRAPPER — NOT the bare payload.** It must be
-`{ "payload": <the personas payload>, "project": {"uuid": PROJECT_UUID, "name": PROJECT_NAME}, "skipStepAndAction": false }`.
-POSTing the bare `{personas:[…]}` returns HTTP 500 (the server can't resolve the project).
+**The join is the Outcome name.** Each half carries exactly one persona; both halves use the identical Outcome
+name, which is what links the human "what" to the System "how". Keep the name byte-identical in both files.
 
 **Load the key from `API_KEY_FILE`; NEVER write the literal into a command.** Your inputs give you
 `API_KEY_FILE` (a path to a JSON config holding `apiKey`), not the secret itself. Assign it to a shell
-variable in one step that never prints it, and use only `"$API_KEY"` thereafter:
+variable in one step that never prints it, and pass only `"$API_KEY"` to the script:
 
 ```bash
 # Reads .breeze.json → $API_KEY. Nothing is echoed; the literal never appears in a command line.
@@ -319,38 +336,57 @@ API_KEY=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['apiKey
 Typing the key as a literal (`API_KEY="ea57…"`) leaks it into the shell history, the process list and
 the run transcript. Do not do it, even though the destination is trusted — the exposure is local.
 
+#### Step 1 — Validate each half (HARD gate)
+
 ```bash
-BODY=/tmp/metadata_body_$$.json
-python3 -c "
-import json,sys
-src=json.load(open(sys.argv[1]))
-json.dump({'payload':src['payload'],'project':{'uuid':'$PROJECT_UUID','name':'$PROJECT_NAME'},'skipStepAndAction':False}, open('$BODY','w'))
-" "$HALF_FILE"
-if [[ -n "$VALIDATORS_PATH" && -f "$VALIDATORS_PATH/validate.py" ]]; then
-  python3 "$VALIDATORS_PATH/validate.py" wrapper < "$BODY" \
-    || { echo "FAIL_WRAPPER · body missing project/payload wrapper — abort"; exit 1; }
-fi
-
-# System half (v2, embedding queued async):
-HTTP=$(curl -sS -o /tmp/p3_resp_$$.json -w "%{http_code}" \
-  -X POST "$API_BASE/functional-graph/v2/upsert?embedding=true&llmPlatform=$LLM_PLATFORM" \
-  -H "api-key: $API_KEY" -H "Content-Type: application/json" --data-binary "@$BODY")
-
-# Human half (v2, embedding queued async — same endpoint, persona name is free-form):
-HTTP=$(curl -sS -o /tmp/p3_resp_$$.json -w "%{http_code}" \
-  -X POST "$API_BASE/functional-graph/v2/upsert?embedding=true&llmPlatform=$LLM_PLATFORM" \
-  -H "api-key: $API_KEY" -H "Content-Type: application/json" --data-binary "@$BODY")
+WORK=${WORK:-$(mktemp -d)}
+for HALF_FILE in "$OUTPUT_PATH_SYSTEM" "$OUTPUT_PATH_HUMAN"; do
+  [ -f "$HALF_FILE" ] || continue
+  if [[ -n "$VALIDATORS_PATH" && -f "$VALIDATORS_PATH/validate.py" ]]; then
+    python3 -c "import json,sys; json.dump({'payload': json.load(open(sys.argv[1]))['payload'], 'project': {'uuid': sys.argv[2], 'name': sys.argv[3]}, 'skipStepAndAction': False}, open(sys.argv[4], 'w'))" \
+      "$HALF_FILE" "$PROJECT_UUID" "$PROJECT_NAME" "$WORK/wrap_${APP_ID}.json"
+    python3 "$VALIDATORS_PATH/validate.py" wrapper < "$WORK/wrap_${APP_ID}.json" \
+      || { echo "FAIL_WRAPPER · $HALF_FILE missing the persona tree — abort"; exit 1; }
+  fi
+done
 ```
-On 5xx, sleep 15s and retry once; on 2xx extract `data.functionalId`.
 
-Post the System half first (it establishes the Outcome), then the Human half (merges into it). If the System POST fails, still attempt the Human POST and report both statuses. NEVER echo `API_KEY`.
+#### Step 2 — Write, System half first, then Human
+
+```bash
+RESULT_S=$(BREEZE_API_KEY="$API_KEY" python3 "$SYNC_SCRIPT" functional "$OUTPUT_PATH_SYSTEM" \
+             --project "$PROJECT_UUID" --api-base "$API_BASE"); EXIT_S=$?
+
+# Skip when PERSONA_HUMAN is null (no human half was built):
+RESULT_H=$(BREEZE_API_KEY="$API_KEY" python3 "$SYNC_SCRIPT" functional "$OUTPUT_PATH_HUMAN" \
+             --project "$PROJECT_UUID" --api-base "$API_BASE"); EXIT_H=$?
+```
+
+The script prints ONE JSON line — `{"status", "http", "created", "reused", "replayed", "ops", "problems"}` — and
+never prints the key. It dry-runs first (nothing is written if any operation is refused), retries network failures
+(502/503/504, connect timeouts) with the same `batchId`, and exits `0` written · `2` refused · `1` other error.
+If the System write fails, still write the Human half and report both results.
+
+> **Run each write in the foreground and wait for the JSON line** (Bash timeout ≥ 300000 ms). Never start it in
+> the background, never return your summary line before both `RESULT_*` are in hand: a returned agent whose write
+> is still in flight leaves the parent unable to tell whether the payload landed. If the tool call itself times
+> out, run the same command again — an identical payload replays (`replayed: true`) or reuses, it never writes
+> twice.
+
+#### Step 3 — Handle the result (per half)
+
+| Exit | Action |
+|---|---|
+| `0` | Half written. Report its `http` and `created` / `reused` from `RESULT_*`. |
+| `2` | The server refused the payload (`problems[]` names the entry and why). Fix the named entries in that half's OUTPUT_PATH ONCE (rename a clashing sibling, drop an empty field, add a missing parent), re-run Phase 6 on it, and rerun its Step 2 command. Still `2` → `FAIL_UPSERT` for that half. |
+| `1` | `FAIL_UPSERT` for that half with the first problem message. Do not loop. |
 
 ### Return — ONE summary line only
 
 ```
-OK · app: <APP_ID> · human: <http|skipped> · system: <http> · outcomes: 1 · scenarios: <N> · steps: <N> · actions: <N> · apis: <N> · fields: <declared>/<referenced> · cgs: <N> · pathH: <OUTPUT_PATH_HUMAN> · pathS: <OUTPUT_PATH_SYSTEM>
+OK · app: <APP_ID> · human: <http|skipped> · system: <http> · outcomes: 1 · scenarios: <N> · steps: <N> · actions: <N> · apis: <N> · fields: <declared>/<referenced> · cgs: <N> · created: <N> · reused: <N> · pathH: <OUTPUT_PATH_HUMAN> · pathS: <OUTPUT_PATH_SYSTEM>
 ```
 
-Failure prefixes (per half, report the worst): `FAIL_VALIDATE · half: <human|system> · last_check: <schema|forbidden|rule-a|persona|citations|field-coverage> · path: <…>` · `FAIL_WRITE · …` · `FAIL_UPSERT · half: <…> · http: <status> · path: <…>`.
+Failure prefixes (per half, report the worst): `FAIL_VALIDATE · half: <human|system> · last_check: <schema|forbidden|rule-a|persona|citations|field-coverage> · path: <…>` · `FAIL_WRITE · …` · `FAIL_UPSERT · half: <…> · http: <status> · path: <…> · note: <first problem message, 100 chars>`.
 
-`fields: <declared>/<referenced>` MUST be equal (e.g. `10/10`) on success — that is the 100%-capture proof. Return nothing else.
+`created: <N> · reused: <N>` are the sums over both halves. `fields: <declared>/<referenced>` MUST be equal (e.g. `10/10`) on success — that is the 100%-capture proof. Return nothing else.
