@@ -150,13 +150,22 @@ If `PERSONA_HUMAN` is `null`, build ONLY the System subtree (skip the human half
    authorised proxy). A measured run captured this in only **38 of 50** human halves; one miss
    (`CEPAY0635`) had the check plainly at `CustomFilterSubmit.java:100`. Do the grep — do not decide
    from memory whether the app "looks like" it submits.
-10. `Read` the app's `MCAP(<appId>_*)` records if present — the captions and confirmation-dialog
+10. For each `GoApplication` step in `GO_APPLICATION_TARGETS`: do **not** read the target app. Emit
+   the hand-off as the scenario's **closing Step** per `RULES_PATH` → "Application chaining", and
+   record the edge in `audit.appTransitions[]`. If the target is an in-tree app continuing the same
+   business task, prefer **reusing its Outcome name** from your dedup read-back over minting a new
+   one; if the target is not in the tree, mark it `external: true` and do not invent its behaviour.
+11. `Read` the app's `MCAP(<appId>_*)` records if present — the captions and confirmation-dialog
    wording the user actually sees (`MCAPP01_en` gives you the English), used for human action labels.
    Resolve every caption code against **its own owning screen** (see the caption-scoping rule in
    `RULES_PATH`).
-11. If the repo has `CCTC(*)` records: `Read` them. `CCTCD05` holds embedded JavaScript — extract the
+12. `Read` the app's `MASC(<appId>_*)` records (`MASC_ERROR_COUNT` tells you how many): each is one
+   declared failure mode → a System error-branch **action** naming the condition (`MASCP02`) and the
+   operator instruction (`MASCP04`). A step carries no `description`, so the branch cannot live
+   there. Covering zero of several declared failure modes is a defect.
+13. If the repo has `CCTC(*)` records: `Read` them. `CCTCD05` holds embedded JavaScript — extract the
    `$.ajax` endpoints from there too, not only from `web/*.js`, plus the fields it posts/renders.
-12. Build your dedup context from the LIVE graph — `Functional_Graph_Search` + a persona-scoped `Get_all_personas`→`Get_all_outcomes_for_a_persona_id`→`Get_all_scenarios_for_a_outcome_id` read-back (one per persona half) — to find existing Outcomes/Scenarios to REUSE — do not duplicate.
+14. Build your dedup context from the LIVE graph — `Functional_Graph_Search` + a persona-scoped `Get_all_personas`→`Get_all_outcomes_for_a_persona_id`→`Get_all_scenarios_for_a_outcome_id` read-back (one per persona half) — to find existing Outcomes/Scenarios to REUSE — do not duplicate.
 
 ### Phase 2 — Enumerate 100% of fields (MANDATORY — financial gate)
 
@@ -182,6 +191,11 @@ recite screen field labels, and the human half every filter output column. Keep 
 Do NOT add a field code that has no local declaring record to `declaredFields[]` — list it in
 `audit.warnings[]` instead; padding the list fakes the gate.
 
+For a batch app (`STEP_SOURCE: java`) scope the universe per `RULES_PATH` → "Batch applications with
+no MAPL": the `MAAPQ` parameters plus any genuinely declared `MFLT`/`MWRT`/`CRUD` column, and **raw
+database columns / Java table-bean columns stay OUT** (name the tables in the action descriptions and
+record the bean inventory in `audit.warnings[]`).
+
 **Zero declared fields on an app that HAS screens is a finding, not a pass.** `field-coverage`
 reports 0/0 and succeeds soft, which is indistinguishable from real coverage. Before accepting an
 empty enumeration, confirm you checked `MCAP` and the custom HTML, and record the outcome in
@@ -203,7 +217,10 @@ Deduplicate by semantic field (same label across MFID/MFLT = one field). Record 
 
 ### Phase 3 — Build the two subtrees
 
-**Outcome (shared):** a business-capability name from `MAPLD01` (reuse from neighborhood if present). Both subtrees use this exact name.
+**Outcome (shared):** a business-capability name from `MAPLD01` (or `MAAPP01` for a batch app) —
+reuse an existing one from your dedup read-back if present. Both subtrees use this exact name.
+**One case where you MUST reuse rather than create:** this app is a `GoApplication` continuation of
+another app's task (a sub-app, not an entry point) — same business capability, one Outcome.
 
 **Human subtree** (skip if `PERSONA_HUMAN` is null):
 - persona = `PERSONA_HUMAN`
@@ -213,12 +230,16 @@ Deduplicate by semantic field (same label across MFID/MFLT = one field). Record 
   schema is a strict tree with no lateral/transition field, so a branch has no other expressible
   form. Do not flatten several routes into one linear scenario.
 - Steps from the `ShowScreen` sequence (Enter inputs → Review results → Confirm/Submit).
-- **`GoApplication` steps** — emit ONE terminal action `Continue to <target capability>`, naming the
-  business capability rather than the app id (put the id in the description). Resolve an
-  `@`-prefixed target against the `MAPLP` parameter names; if it stays unresolved, still emit the
-  action and mark it unresolved — **never invent a target**. Record each hand-off in
-  `audit.appTransitions[] = [{fromAppId, toAppId, resolved, via}]`. Do NOT fabricate a graph edge:
-  the hand-off lives as this action plus the audit record, nothing more.
+- **`GoApplication` steps** — emit the hand-off as the scenario's **closing Step**
+  (`Continue to <target capability>` on the human half, `Hand off to <target capability>` on the
+  System half), naming the business capability rather than the app id; its action's description names
+  the target app id and the carried `MAPLQ04` parameters. No UI-flavoured "navigate"/"redirect"
+  wording — the forbidden-word gate rejects it. Resolve an `@`-prefixed target against the `MAPLP`
+  parameter names and the `MAPLQ04` candidates; if it stays unresolved, still emit the step and mark
+  it unresolved — **never invent a target**. Record each hand-off in
+  `audit.appTransitions[] = [{fromAppId, toAppId, candidates, step, resolved, via, external, self}]`.
+  A `fromAppId == toAppId` self-target is a re-entry/refresh loop, not a chain. Do NOT fabricate a
+  graph edge: the hand-off lives as this step + action plus the audit record, nothing more.
 - Actions: platform-agnostic intent verbs only (Enter, Select, Provide, Choose, Confirm, Review, Specify, Indicate, Request, Acknowledge). The **forbidden UI-word list** and the human action-language rules are the canonical ones in `SHARED_FUNCTIONAL_PATH/human-overlay.md` (enforced by `validate.py forbidden`) — do not maintain a separate copy. **`description` is REQUIRED on every action** (HARD GATE — `validate.py descriptions`): state field metadata / a constraint / what the action accomplishes; never code-level prose. Scenarios likewise require a non-empty description.
 - **Atomicity (do NOT club fields):** create ONE action per editable field — `Enter <field>` (text/number/date) or `Select <field>` (dropdown/radio/checkbox); each references exactly that one field. Read-only display / grid columns, labels and headers go inside a `Review …` action's description (they are NOT separate actions). A mutually-exclusive button pair (back/continue, submit/cancel) is ONE `Indicate whether to …` action, never two.
   **Separate inputs mean separate actions — no judgement call.** If the screen renders N distinct editable inputs, emit N actions, even when they share one caption or logical grouping. A name row rendering `last name` + `first name` + a `show middle name` toggle is THREE actions (`Enter the last name` / `Enter the first name` / `Enter the middle name`), not one `Enter <person>'s Name`. Grouping is permitted only for **read-only** content folded into a `Review …` description. Two apps in the same run splitting the same name trio differently is a defect, not style.
@@ -232,6 +253,7 @@ Deduplicate by semantic field (same label across MFID/MFLT = one field). Record 
 - Steps from the `DoFilter`/`WriteData` sequence (Resolve role → Load reference data → Query → Generate output).
 - Every action has a REQUIRED description (filter id, join tables, conditions/thresholds like `C05=101`, `C06 >= $hireDate`, field names) AND an `apis[]` entry: `type:"Event"`, `method` = `DoFilter`/`WriteData`/address, `url` = filter id / handler name, plus `request`/`response` field shapes **serialised as JSON STRINGS, never objects** (the schema requires all five api keys to be strings — an object hard-fails `validate.py schema` with exit 2, e.g. `"request": "{\"ServiceNo\":\"string\"}"`). Cover every declared filter field here, each code written out literally (`field-coverage` is a substring match: a "A through Z" range covers nothing in between).
 - **A `step` has NO `description`** — the schema allows a step only `step`, `citations`, `actions`. Step-level context goes in the first action's `description`; only `scenario` and `action` carry descriptions, both required and non-empty. An error branch (`MASC` failure mode, `MMSG` validation message) is therefore emitted as an **action**, never as step prose.
+- Each `MASC(<appId>_E####)` record is one declared failure mode → one error-branch action (condition `MASCP02`, operator instruction `MASCP04`).
 
 **Citations — COMPLETE traceability (mandatory), cited LOW (core.md §7.1).** **Every scenario / step / action MUST carry ≥1 citation (MANDATORY — `validate.py citations` HARD-fails exit 2 on any empty one).** **Never author a `citations[]` on outcome / persona — omit the key entirely** (those are shared and merged by name across many apps → citing them pollutes the shared node; also HARD-fails exit 2). Cite at the action by default; you may NOT satisfy a node by citing its parent. Additionally, every source file you read MUST appear at least once across the scenario/step/action `citations[]` (the completeness gate is a union across levels) — one citation per distinct file:
 - the `MAPL(<appId>).json` — usually on the **scenario** (it spans the whole flow)

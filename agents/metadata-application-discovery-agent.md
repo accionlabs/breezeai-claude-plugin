@@ -40,8 +40,12 @@ summary line with prefix `OK_RESUME · …`, and stop. The parent owns resume.
 1. `Glob` for `**/json/MAPL(*).json` under `ROOT`. Each match is one application; the app id is
    the `(...)` token in the filename (e.g. `CEPAY0476`). The containing repo is two levels up
    from `json/`.
-2. Also `Glob` for `**/json/MAAP(*).json` and `**/json/MASC(*).json` — these are batch/scheduled
-   apps (`*-starter`, `pippen-*`) that may not have a `MAPL`. Treat each `MAAP` as an app too.
+2. Also `Glob` for `**/json/MAAP(*).json` — a batch application that may have no `MAPL`. **Treat
+   each `MAAP` as one app** (`stepSource: "java"`, `personaHuman: null`, no `MAPLQ` flow).
+   **Do NOT treat `MASC` as an app.** `MASC(<appId>_E####)` is one error/exit-code of an existing
+   app — a tree with N batch apps typically holds many times N `MASC` records, so globbing it as an
+   app source manufactures phantom apps. Glob them only to COUNT them per app id
+   (`mascErrorCount`), which the per-app agent uses as its error-branch source.
 3. `Glob` `**/json/*.json` as a backstop and classify anything that is not `TYPE(KEY).json` by its
    own `*AK1` type field — some repos hold non-standard filter filenames like
    `Filter_<appId>_<filterId>.json` that a `MFLT(*)` glob never matches. Record stragglers in
@@ -56,7 +60,7 @@ summary line with prefix `OK_RESUME · …`, and stop. The parent owns resume.
    whatever its name). Every skip goes in `skipped[]` with its reason, and the counts appear in the
    summary line — a silent skip is a coverage hole.
 
-### Phase 2 — Parse each MAPL recipe
+### Phase 2 — Parse each MAPL recipe (and each MAAP batch definition)
 
 For each application, `Read` its `MAPL(<appId>).json` and extract:
 
@@ -69,14 +73,30 @@ For each application, `Read` its `MAPL(<appId>).json` and extract:
   per-app agent resolve `@`-prefixed `GoApplication` targets
 - `hasRouting` — `true` if `MAPLR` (button→route) or `MAPLS` (step transitions) is present, so the
   per-app agent knows a branch structure exists to read
-- `appTransitions[]` — one per `GoApplication` step: `{ toAppId, resolved }`, `resolved:false` for an
-  unresolved `@param`. The parent aggregates these into the journey map.
+- `appTransitions[]` — one per `GoApplication` step:
+  `{ toAppId, candidates: MAPLQ04, resolved, external: <true if the target is not an app id found in
+  this tree>, self: <true if the target == this appId> }`, `resolved:false` for an unresolved
+  `@param` (keep the variable as `toAppId` and its candidate ids in `candidates`). The parent
+  aggregates these into the journey map.
 - Derived counts: `showScreenCount`, `doFilterCount`, `writeDataCount`, `goApplicationCount`
+- `stepSource`: `"mapl"` (has `MAPLQ`) or `"java"` (a `MAAP`-only batch app — the per-app agent must
+  derive steps from the Java entry point)
+- `mascErrorCount` — how many `MASC(<appId>_*)` records this app has (its declared failure modes)
 - `screens[]` = the `ShowScreen` target ids; `filters[]` = the `DoFilter` target ids
   (note which are `$Custom...`); `writeHandlers[]` = the `WriteData` targets
 - `customHtml`: true if the repo has `src/main/resources/web/*.html`
 - `ajaxEndpoints[]`: if Flavor B, grep `src/main/resources/web/*.js` for `url:` in `$.ajax` blocks
   and record the literal endpoint paths (for REST apis[] later)
+
+**For a `MAAP`-only app** there is no `MAPLQ`: set `steps: []`, `stepSource: "java"`,
+`title` = `MAAPP01`, `description` = `MAAPP02`, `params[]` = the `MAAPQ` entries,
+`personaHuman: null`, and `javaEntryPoint` = the verticle / `main` / `*Batch*` / `*Starter*` class
+path you located (one `Grep`, do not read it).
+
+**After all apps are parsed, compute the chain roots.** An app that is the `GoApplication` target of
+another in-tree app is a **sub-app**: set `isEntryPoint: false` and `calledBy: [<appIds>]`. Everything
+else is `isEntryPoint: true`. Put the full edge list in `appChain[]` at the top level of
+`applications.json` — the parent uses it to keep a continuation from minting its own Outcome.
 
 Do NOT read MFID/MFLT/CRUD here — that depth is the per-app agent's job. Discovery stays shallow.
 
@@ -187,6 +207,10 @@ checkpoint the parent mutates per app.
       "doFilterCount": 5,
       "writeDataCount": 2,
       "goApplicationCount": 2,
+      "stepSource": "mapl",
+      "isEntryPoint": true,
+      "calledBy": [],
+      "mascErrorCount": 0,
       "externalSystemEvidence": null,
       "hasRouting": true,
       "screens": ["S8KE", "S8KF", "S8KG"],
@@ -197,11 +221,12 @@ checkpoint the parent mutates per app.
         { "address": "apy-account-unknown-list/validation", "evidence": "both" },
         { "address": "apy-account-unknown-list/resources", "evidence": "code" }
       ],
-      "appTransitions": [{ "toAppId": "CEPAY0234", "resolved": true }, { "toAppId": "@endAppId", "resolved": false }],
+      "appTransitions": [{ "toAppId": "CEPAY0234", "candidates": [], "resolved": true, "external": false, "self": false }, { "toAppId": "@endAppId", "candidates": ["CEPAY0234"], "resolved": false, "external": false, "self": false }],
       "steps": [{ "name": "...", "verb": "DoFilter", "target": "H082", "params": ["..."] }],
       "status": "pending"
     }
   ],
+  "appChain": [{ "from": "<callerAppId>", "to": "<targetAppId>", "external": false }],
   "unclassifiedRecords": [{ "repo": "<module>", "file": "json/Filter_<APPID>_<FILTERID>.json", "ak1": "MFLT" }],
   "skipped": [
     { "repo": "epy-agenda-control", "reason": "empty module" },
@@ -214,7 +239,9 @@ checkpoint the parent mutates per app.
 }
 ```
 
-`remaining[]` is the list of `appId`s (skip EMPTY placeholders and any app with zero steps).
+`remaining[]` is the list of `appId`s — everything in `skipped[]` is excluded, as is any `MAPL` app
+with zero steps. **A `MAAP`-only batch app has `steps: []` by definition and still belongs in
+`remaining[]`** (its flow comes from `javaEntryPoint`); do not confuse it with an empty `MAPL`.
 
 ### Phase 5 — Return the summary line (ONLY this)
 
@@ -235,5 +262,6 @@ Failure prefixes:
 - `OK_RESUME · apps: <N> · path: <OUTPUT_PATH>` — file already existed; did not regenerate.
 - `FAIL_WRITE · could not write to <OUTPUT_PATH> · <reason>`
 - `FAIL_DISCOVERY · no MAPL/MAAP records found under <ROOT> — not a Vert.x/MAPL metadata tree`
+  (`MASC` records alone do NOT make a tree discoverable — they belong to apps declared elsewhere.)
 
 Return NOTHING else — no prose, no payload, no file dump.

@@ -33,7 +33,8 @@ system prompts.
 | `POUT` / `PFOR` / `PFIN` / `PTET` | Output-data / print-form / finish / test definitions. `POUT` names its **source filter** | System output-generation actions + the filter they read |
 | `MCNT` | Counter / sequence definition | System action detail where a number is issued |
 | `WWZA` / `WWSC` / `WWSS` | Wizard definition / Wizard screen definition / Wizard sub-screen (questions + inputs) | Wizard-driven apps — the definition trio the Wizard runtime renders |
-| `MAAP` / `MASC` | Batch app / schedule defs (`*-starter`, `pippen-*`) | System persona, scheduled trigger |
+| `MAAP(<appId>)` | **Batch application definition** — `MAAPP01` title, `MAAPP02` description, `MAAPQ` input parameters. Has **NO step flow** (no `MAPLQ`) | System persona; Outcome + Scenario name. See "Batch applications with no MAPL" |
+| `MASC(<appId>_E####)` | **Error / exit-code catalogue** for one batch app (`MASCP01` level, `MASCP02` cause, `MASCP03` message, `MASCP04` operator instruction). NOT a schedule definition and **NOT an application** | System-half error-branch actions |
 | `mod.json` | Vert.x module descriptor | module identity |
 
 > **Filename reality check.** Most records are `TYPE(KEY).json`, but some repos hold
@@ -99,28 +100,44 @@ it with unlabelled codes converts a clean pass into a false one.
 | `DoFilter $CustomFilterXXXX` | **System** | a custom read. Resolve it per "Resolving a handler target" below — the class is almost always in the tree — and where `MFLT(XXXX)` also exists that record carries the query (`$CustomFilter<filterId>` ⇒ `MFLT(<filterId>)`). Read both when both exist |
 | `WriteData <Handler>` | **System** | a write/side-effect. `MAPLQ03` is an **EventBus address, not a file path** — resolve it per "Resolving a handler target" below, and read the `MWRT` it writes (declared column map) where one exists; describe the persisted/output data |
 | `WriteData DetermineRoleByWebAppEngine` | **System** | role resolution — the engine resolves the signed-in user's role into `$role` at runtime. Emit ONE System action ("Resolve the operator's role"); if later steps branch on `$role`, the app serves MORE THAN ONE human persona — see "Persona rules" |
-| `GoApplication <appId>` | **Human** | a **hand-off to another application** — the user completes here and continues in `<appId>`. Emit ONE terminal action naming the target *capability* (not the app id) |
-| `GoApplication @<param>` | **Human** | same, target resolved at runtime — resolve `@<param>` against the `MAPLP` parameter names before giving up |
+| `GoApplication <appId>` | **Both** | a **hand-off to another application** — NOT terminal, NOT an ordinary leaf action. See "Application chaining" below |
+| `GoApplication @<param>` | **Both** | same, target resolved at runtime — resolve `@<param>` against the `MAPLP` parameter names and the `MAPLQ04` candidate list before giving up |
 | `EndApplication` | — | terminal; not emitted as an action |
 
-#### `GoApplication` — the cross-application hand-off (do NOT drop it)
+## Application chaining (`GoApplication`) — do NOT drop it
 
-`GoApplication` is a high-frequency verb (it can outnumber `ShowScreen` in navigation-heavy trees).
-Dropping it turns every application into an island and loses the multi-app journeys the business
-actually runs — e.g. one real-world life event that chains several modules together.
+`GoApplication` is a first-class, high-frequency verb (it can outnumber `ShowScreen` in
+navigation-heavy trees, and is routinely among the most common verbs in a tree). Dropping it turns
+every application into an island and loses the multi-app journeys the business actually runs — e.g.
+one real-world life event that chains several modules together. `MAPLQ03` holds the target: a
+literal app id, or a runtime variable (`@endAppId`, `@fromAppId`, `@backAppId`) whose candidate ids
+are listed in `MAPLQ04` / declared in `MAPLP`.
 
-1. **Emit an action.** A terminal human action on the last step: `Continue to <target capability>`.
-   Name the capability, never the raw app id (`Continue to Family Registration`, not
-   `Continue to CEPAY0564`). Put the app id in the description.
+Treat it as a **flow edge, not a leaf**:
+
+1. **Emit it as the closing Step of the scenario**, named for the business hand-off —
+   `Continue to <target capability>` (human half) / `Hand off to <target capability>` (System half).
+   Name the capability, never the raw app id; the action's description MUST name the target app id
+   and what is carried over (the `MAPLQ04` parameters). Never use a UI-flavoured
+   "navigate"/"redirect" word — the forbidden-word gate rejects those.
 2. **Resolve the target.** A literal app id is used directly. An `@`-prefixed target is a runtime
    parameter — resolve it against `MAPLP` parameter names, and against the caller's `MAPLQ04` where
-   the caller is known. If it still cannot be resolved, emit the action and record
-   `resolved: false` — **never invent a target.**
-3. **Record it for the journey map.** Append every hand-off to
-   `audit.appTransitions[] = [{ fromAppId, toAppId, resolved, via }]`. The orchestrating skill
-   aggregates these into a journey map artifact.
-4. **Do NOT fabricate a graph edge.** The schema is a tree; there is no relation field. The
-   hand-off lives as an action + description + the `audit` record — nothing else.
+   the caller is known. If it still cannot be resolved, emit the step and record `resolved: false` —
+   **never invent a target.**
+3. **Record the edge for the journey map.** Append every hand-off to
+   `audit.appTransitions[] = [{ fromAppId, toAppId, candidates[], step, resolved, via, external,
+   self }]`. The orchestrating skill aggregates these into a journey map artifact.
+4. **A `GoApplication` target that is itself an app in the tree is a SUB-APP, not an entry point.**
+   Its own MAPL run produces its own Outcome; when the target's capability is a continuation of the
+   caller's (same business task, next screen), **reuse the caller's Outcome name** rather than
+   minting a second one — the Outcome is the unit of business capability, not the unit of MAPL file.
+   Use the live-graph dedup read-back to find it.
+5. **A target NOT present in the tree is an external application.** Still emit the hand-off; mark it
+   `external: true` and say so in the description. Do not invent its behaviour.
+6. **A self-target** (`fromAppId == toAppId`) is a re-entry / refresh loop, not a chain — one action
+   describing the repeat condition, and no Outcome-reuse question.
+7. **Do NOT fabricate a graph edge.** The schema is a tree; there is no relation field. The hand-off
+   lives as a step + action + description + the `audit` record — nothing else.
 
 ---
 
@@ -214,6 +231,46 @@ step:
    1–3 were not really tried.
 
 Never cite a path you did not read, and never claim a handler is missing before step 4.
+
+## Batch applications with no MAPL (`MAAP`)
+
+A large share of a metadata tree is batch modules that have a `MAAP` record but **no `MAPL`** — so
+there is **no declared step flow at all**. `MAAP` gives you only the title (`MAAPP01`), description
+(`MAAPP02`) and input parameters (`MAAPQ`). The flow lives in **imperative Java**.
+
+Rules for these:
+
+- Persona is **`System`** (or `External System` for boundary-crossing ingest/dispatch). There is
+  **no human half** — `personaHuman` is `null`.
+- **Outcome / Scenario** name comes from `MAAPP01` / `MAAPP02`.
+- **Steps/Actions come from the Java entry point**, not from metadata: find the verticle / `main` /
+  `*Batch*` / `*Starter*` class, then follow its injected services, the `MFLT`/`MWRT`/`CRUD` records
+  it references, and its SQL. Cite every `.java` file you read.
+- **The `MASC` catalogue is your error-branch source.** Each `MASC(<appId>_E####)` is one declared
+  failure mode: emit a System **action** naming the condition (`MASCP02`) and the operator
+  instruction (`MASCP04`) — a step carries no description, so the branch cannot live there. An app
+  with N `MASC` records has N declared failure modes; covering zero of them is a defect.
+- **`field-coverage` still applies, but its universe is different and MUST be scoped the same way on
+  every batch app** — otherwise the gate is meaningless: the same graph can pass at `N/N` or fail
+  every check depending on what you put in `declaredFields[]`.
+
+  `declaredFields[]` for a batch app = **the `MAAPQ` input parameters** (always), **plus** any
+  `MFLT` output column / `MWRT` column / `CRUD` column the module genuinely declares.
+
+  **Do NOT put raw database columns in `declaredFields[]`.** Many batch modules hold **no
+  `MFLT`/`MWRT`/`CRUD` records at all** — data access runs through the Java Data API, and the column
+  universe lives in Java table beans (`src/main/java/**/datamodel/table/*.java`, each bean declaring
+  its columns as `"<TABLE><FIELD>"` string literals). Those are a data dictionary, not business
+  fields: listing them all turns the scenario into a column dump, and listing some of them makes the
+  coverage ratio arbitrary.
+
+  Instead: name the **tables** the module reads and writes in the relevant action descriptions,
+  record the bean inventory in `audit.warnings[]` (`"<N> columns across <M> Java table beans — not
+  metadata-declared"`), and let `field-coverage` assert the `MAAPQ` parameters. Say so plainly in the
+  summary: the ratio covers declared inputs, not every persisted column.
+- If the module has **no `MAAP` and no `MAPL`** (a pure Java library, an empty placeholder, or a real
+  Vert.x REST service with a `Router`), it is **out of scope for this skill** — see "Module
+  classification".
 
 ---
 
@@ -490,7 +547,7 @@ Follow the single source of truth — `../../shared/functional/core.md` plus
   inferences are mislabelled the gate has nothing to show and 100% of personas ship unreviewed.
   Never invent a role that no evidence supports.
 - **System persona** — `DoFilter`/`WriteData`-only apps, `*-starter` async modules, `pippen-*`
-  batch (`MAAP`/`MASC`), internal EventBus handlers.
+  batch workers, every `MAAP`-only batch app, internal EventBus handlers.
 - **External System persona** — any flow that crosses the organisation's boundary, in **either**
   direction:
   - *inbound* — SOAP/Axis (`lib/axis.jar`), partner callbacks, file-ingest (`fileg-*`);
@@ -517,8 +574,10 @@ Follow the single source of truth — `../../shared/functional/core.md` plus
 |---|---|---|
 | has `MAPL` + `ShowScreen` steps + `MSCR`/`MFID` | web app (Flavor A) | Human + System |
 | has `MAPL` + `src/main/resources/web/*.html` + `*.js` `$.ajax` | web app (Flavor B) | Human + System (REST apis) |
+| has `MAPL` + `GoApplication` only into other in-tree apps, and is itself a `GoApplication` target | **sub-app** (continuation, not an entry point) | inherits the caller's Outcome |
 | name `*-starter`, has `batch_config.json` / `MAAP` / `MASC` | async/batch trigger | System |
 | `pippen-*` | batch worker | System |
+| has `MAAP` but **no `MAPL`** | batch app, **no declared step flow** → steps from Java | System only (`personaHuman: null`) |
 | `lib/axis.jar`, SOAP client; or an outbound third-party/vendor call | integration | External System |
 | **no `MAPL` and no `MAAP`**, only `.java` (e.g. `*-library-*`, `*-interface`) | **pure library / shared code — no entry point** | SKIP → `skipped[]`, reason `"library, no entry point"` |
 | **no `MAPL`/`MAAP`** but Java has a Vert.x `Router` with `router.get/post(...)` | **real REST service — WRONG SKILL** | SKIP → `skipped[]`, reason `"REST service → use /breeze:generate-functional-from-backend"`, and name it in the summary |

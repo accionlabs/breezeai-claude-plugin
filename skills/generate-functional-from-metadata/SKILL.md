@@ -274,7 +274,7 @@ re-add the app id to `remaining[]`, resume.
 
 ## Reconciliation pass ⛔ (mandatory finalization — after ALL apps complete)
 Per shared `core.md` §2, dedup is Outcome-only inline (deterministic list-all) and below-outcome nodes are coverage-first; parallel per-app batches can also mint near-duplicate Outcome names (each app builds two halves — Human + System — joined by a shared Outcome *name*, so name drift breaks the join). The race collides **only at the Outcome**; everything below came from a *different* app/persona and is distinct coverage. So this pass is **Outcome-level only**:
-1. List all Outcomes and merge same-capability ones to a single canonical name via `Merge_Functional_Nodes` (this is what keeps the Human↔System join intact).
+1. List all Outcomes and merge same-capability ones to a single canonical name via `Merge_Functional_Nodes` (this is what keeps the Human↔System join intact). Two families are near-certain duplicates and are this pass's **explicit worklist**: (a) **audience variants** — `X` and `X_（for HR)` / `-for-center` / `-for-process` / `-for-employee` are one capability with several audiences; (b) **chain continuations** — an app reached only by `GoApplication` from another (`isEntryPoint: false` in `applications.json`) usually continues the caller's capability. Use `appChain[]` and `sharedOutcomeGroups` as the worklist.
 2. **Never merge distinct capabilities** — remove duplicates, not coverage.
 3. Record merges under `reconciliation` in `applications.json`.
 
@@ -289,7 +289,8 @@ Per shared `core.md` §2, dedup is Outcome-only inline (deterministic list-all) 
 
 The upsert schema is a strict tree — `persona → outcome → scenario → step → action`, with no
 `next` / `link` / `transition` field — so a `GoApplication` hand-off **cannot** be stored as a graph
-edge. It is captured as a terminal action plus `audit.appTransitions[]`. To keep that information
+edge. It is captured as the scenario's closing step + action plus `audit.appTransitions[]`, and the
+edge list also sits at the top of `applications.json` as `appChain[]`. To keep that information
 usable, aggregate every half's `appTransitions[]` and write:
 
 ```
