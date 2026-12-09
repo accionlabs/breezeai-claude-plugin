@@ -17,6 +17,10 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
   the current folder or any parent, then `~/.breeze.json` (on WSL also the Windows profile's, only when exactly one
   profile has one). `check --verify` says where the key came from and whether the server accepts it, never the key.
   `sync_nodes.py`, `git_onboard.py` and `join.py` use it (before, two of them only read `./.breeze.json`).
+- `skills/onboard-repository/scripts/cog_wheel.py`: downloads the parser wheel with HTTP Range resume, checks the
+  index's sha256 and caches it in `~/.cache/breeze/cog/`; local mode runs `uvx --from <wheel>`. `uvx` alone restarts
+  a 35 MB download from zero after every ~30 s stall, so on a throttled link it never finished; tested resuming a
+  partial download from GitHub, and the cache / offline / unreachable-index paths.
 - `/breeze:onboard-project` gate **G0 Preflight**: the key, the MCP server, unsupported stacks and the parser
   download are all checked **before** a project, plan or upload is created, and reported in one message. A missing or
   refused key is asked about even with `--autonomous` (fix it, or go on in manual-upload mode); autonomous runs never
@@ -24,8 +28,8 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ### Changed
 - `/breeze:onboard-project` P0: unsupported stacks (e.g. a Salesforce org export: Flows, agent definitions, objects)
-  are named before the project exists, and the `breezeai-cog` first-run download starts in the background with a
-  10-minute timeout instead of blocking the upload step.
+  are named before the project exists, and the parser wheel download (`cog_wheel.py`) starts in the background
+  instead of blocking the upload step.
 - `CLAUDE.md`: where the key is found, and that skills check it before creating anything rather than at the write.
 
 ## [3.18.0] — 2026-12-08

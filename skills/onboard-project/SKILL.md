@@ -207,10 +207,11 @@ the upload step to ask for it.
   not reach any graph **now** (e.g. a Salesforce org export: Apex and LWC may parse, but Flows, agent definitions,
   objects, layouts and permission sets have no generator — offer `/breeze:onboard-documents` for them), not after
   the project exists.
-- **Parser ready (local mode):** start `uvx … breezeai-cog@latest capabilities` (command in
-  `/breeze:onboard-repository` Step 5) **in the background** during P0 with a 10-minute timeout: the first run
-  downloads Python and the parser, which can take minutes. Its `languages` answer feeds the stack check; a timeout
-  is reported at G0 (retry / git link instead / manual upload), never discovered mid-upload.
+- **Parser ready (local mode):** start `scripts/cog_wheel.py` of `/breeze:onboard-repository` **in the background**
+  during P0, then `uvx --python 3.12 --from <wheel> breezeai-cog capabilities` (Step 5 there). The wheel download
+  resumes after stalls and is cached for later runs; the first `uvx` run may still download Python 3.12. The
+  `languages` answer feeds the stack check; a download that has not finished by G0 is reported there with its
+  progress (keep waiting / git link instead / manual upload), never discovered mid-upload.
 - **Sub-agent graph access:** the generation sub-agents call Breeze MCP tools by the plugin server name
   (`mcp__plugin_breeze_breeze-mcp__*`). If that server is not connected (e.g. Breeze is configured under
   another name), the sub-agents silently run without graph tools: no live dedup, no code-graph lookups,
