@@ -119,6 +119,12 @@ def build(inv):
         e["supportingComponents"] = sorted({x for x in e["supportingComponents"] if x not in lwc} |
                                            {names[k] for k in c.get("children", []) if k in names})
 
+    # page layouts the design agents attach to every page (Lightning page templates / dialog / panel shells)
+    for nm, d, ref in (("DashboardLayout", "Lightning app / home page template: regions holding dashboard components.", "flexipage:appHomeTemplate"),
+                       ("DetailPageLayout", "Lightning record page or side panel: header plus main region.", "flexipage:recordHomeTemplate"),
+                       ("FormPageLayout", "Screen Flow dialog: screen fields above the navigation footer.", "flow:screen")):
+        reg.comp("TEMPLATE", nm, d, ref=ref, scope="GLOBAL")
+
     # 2. pages: FlexiPages with custom content
     for fp in inv.get("flexipages", []):
         custom = [k for k in fp.get("components", []) if k in lwc]

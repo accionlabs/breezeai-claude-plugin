@@ -197,7 +197,11 @@ personas with these registries, the org's working copy as the UI repo, framework
 Pilot one outcome first. Tell the design sub-agents not to write the registries (they run in parallel):
 they report `newPages` / `newComponents`, and you add them to `sf_design_registry.py`'s mapping (or the
 registry files) before the next wave. Run waves of ≤ 6 outcomes that do not share pages. Design only the
-human personas' outcomes (System / External System have no screens).
+human personas' outcomes (System / External System have no screens). Give each sub-agent an output file name
+with the persona in it: several personas share Outcome names (one per persona), and the default
+`design_<outcome>.json` would overwrite. Check coverage at the end: UserJourney count = human scenario count.
+Known gaps the registry cannot see: record pages reached only by `NavigationMixin` (no FlexiPage in the export)
+and agents reached only through an external client; the design agents add those as `newPages`.
 
 ### S8 — Report
 
