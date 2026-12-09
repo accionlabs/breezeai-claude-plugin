@@ -70,8 +70,10 @@ URLs (`apiBase`, `uiBaseUrl`) come from `breeze.config.json`, overridable per pr
 
 ### Secrets
 
-- **Breeze API key** (git link and local automatic upload): env `BREEZE_API_KEY`, else `apiKey` in
-  `.breeze.json`. If neither exists, ask the user to generate one at `<uiBaseUrl>/mcp/generate/key` and
+- **Breeze API key** (git link and local automatic upload): check it at the start, before any repo is
+  connected or parsed: `python3 <plugin root>/skills/shared/breeze_key.py check --verify` (env `BREEZE_API_KEY`,
+  then `.breeze.json` here or in a parent folder, then `~/.breeze.json`; prints where it was found, never the key).
+  For the local parser pass it as env `API_KEY` from that same source. If none is found or it is refused, ask the user to generate one at `<uiBaseUrl>/mcp/generate/key` and
   save it to `.breeze.json` (reply only "API key saved"). `.breeze.json` must be gitignored.
 - **Git token** (private repos): a token file (`--token-file`), env `GITHUB_TOKEN` / `GITLAB_TOKEN` /
   `BITBUCKET_TOKEN` / `AZURE_DEVOPS_TOKEN`, or the logged-in `gh` / `glab` CLI. **Never ask the user to

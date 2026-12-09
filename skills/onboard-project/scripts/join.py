@@ -15,7 +15,7 @@ Rules
   path — a finding for the customer, not a graph fix) · external (absolute URL to another host).
 - System routes nobody calls are listed too (page GETs are expected there).
 
-Credentials: env BREEZE_API_KEY or apiKey in .breeze.json (cwd). Never printed.
+Credentials: skills/shared/breeze_key.py (env BREEZE_API_KEY, the nearest .breeze.json, ~/.breeze.json). Never printed.
 """
 import argparse
 import json
@@ -24,14 +24,17 @@ import re
 import urllib.parse
 import urllib.request
 from collections import Counter
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))
+import breeze_key  # noqa: E402 — one key lookup for every skill
+
 
 
 def cfg(project):
-    c = json.load(open(".breeze.json")) if os.path.exists(".breeze.json") else {}
-    key = os.environ.get("BREEZE_API_KEY") or c.get("apiKey")
+    key, _source, c = breeze_key.find()
     if not key:
-        raise SystemExit("no API key (BREEZE_API_KEY or .breeze.json apiKey)")
-    return (c.get("apiBase") or "https://isometric-backend.accionbreeze.com").rstrip("/"), {"api-key": key}, project or c.get("projectUuid")
+        raise SystemExit("no API key (BREEZE_API_KEY, or apiKey in .breeze.json here, in a parent, or in ~)")
+    return breeze_key.api_base(c), {"api-key": key}, project or c.get("projectUuid")
 
 
 def fetch(base, hdr, uuid, label):

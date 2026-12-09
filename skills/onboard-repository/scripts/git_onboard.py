@@ -12,7 +12,8 @@ a repo the project already has (same URL + branch, e.g. added in the UI) is adop
 instead of connected again.
 
 Stdlib only. Secrets are never printed:
-  - Breeze API key: env BREEZE_API_KEY, else `apiKey` in .breeze.json (cwd).
+  - Breeze API key: env BREEZE_API_KEY, else `apiKey` in the nearest .breeze.json up from cwd, else ~/.breeze.json
+    (skills/shared/breeze_key.py).
   - Git token: --token-file, else env named by --token-env (default by provider), else `gh auth token` /
     `glab auth token`. Passed to Breeze as gitToken; never logged.
 
@@ -43,6 +44,9 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from datetime import datetime, timezone
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))
+import breeze_key  # noqa: E402 — one key lookup for every skill
+
 
 IN_FLIGHT = {"started", "node_creation", "relationship_creation", "creating_embeddings", "metadata_addition"}
 DEFAULT_TOKEN_ENV = {"github": "GITHUB_TOKEN", "gitlab": "GITLAB_TOKEN",
@@ -100,14 +104,13 @@ def http(method, url, headers=None, body=None, timeout=120):
 
 
 def breeze_cfg(args):
-    cfg = json.load(open(".breeze.json")) if os.path.exists(".breeze.json") else {}
-    key = os.environ.get("BREEZE_API_KEY") or cfg.get("apiKey")
+    key, _source, cfg = breeze_key.find()
     if not key:
-        sys.exit("No Breeze API key: set BREEZE_API_KEY or apiKey in .breeze.json")
+        sys.exit("No Breeze API key: set BREEZE_API_KEY, or apiKey in .breeze.json (this folder, a parent, or ~)")
     uuid = args.project or cfg.get("projectUuid")
     if not uuid:
         sys.exit("No project: pass --project <uuid> or set projectUuid in .breeze.json")
-    base = (args.api_base or cfg.get("apiBase") or "https://isometric-backend.accionbreeze.com").rstrip("/")
+    base = breeze_key.api_base(cfg, args.api_base)
     return base, {"api-key": key}, uuid
 
 
