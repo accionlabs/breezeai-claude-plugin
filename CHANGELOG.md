@@ -34,6 +34,17 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 - `sync_nodes.py`: update payloads (`id` = update, `"_context": true` = untouched anchor, root `deletes` and
   `extraOps`); the result line gives `byOp` counts, and `created` counts only new nodes.
 - `validate.py`: detects an update payload and checks only its changed and new nodes.
+- Design generation needs both registries. `generate-page-registry` now also lists dialogs, drawers and panels
+  that hold their own form, list or details (one entry per screen); `generate-design-from-ui` stops without a
+  page registry, and its sub-agents copy registry page names and types exactly (screens missing from it come
+  back as `newPages`). Page reconciliation also merges pages that cite the same file.
+- `generate-component-registry` writes only the registry file: the backend refuses components outside a
+  UserJourney linked to a scenario, so the design run creates them. Registry citations are `<repo>/<path>`.
+
+### Fixed
+- `sync_nodes.py design`: a page shared by two flows, or a component on two pages, is sent as one create with all
+  its parent links (the server refused the second create of the same name in a batch).
+- `fetch_steps_actions.py`: reads steps from `childrenTree.children`; it returned no steps on the current backend.
 
 ## [3.16.0] — 2026-12-08
 

@@ -204,27 +204,10 @@ components using the same rules as the parent app that imports them.
 Record the detected frameworks for use during page discovery and
 component reading.
 
-### 0c. Ask user: mode
+### 0c. Mode
 
-```
-Component Registry Options:
-
-1. **Registry only** — build existingcomponents.json (no graph writes)
-2. **Registry + Graph** — build registry AND write Component nodes
-   to the Breeze design graph (sync-nodes)
-
-Choose 1 or 2:
-```
-
-Default: 1 (registry only). Option 2 requires `.breeze.json` with
-a valid `projectUuid` and a Breeze API key (`apiKey`, or env
-`BREEZE_API_KEY`). If the key is absent, prompt once:
-
-> Writing components uses the Breeze REST API. It needs a Breeze API key.
-> Generate one at `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll
-> save it to `.breeze.json` (make sure that's gitignored).
-
-Save under `apiKey`; reply only "API key saved." **Never echo or log it.**
+Registry only: this skill builds `existingcomponents.json` and writes no graph nodes (see Step 4 for why).
+`/breeze:generate-design-from-ui` creates the components when it designs the pages that use them.
 
 ### 0d. Ask user: re-run behavior (if registry exists)
 
@@ -580,7 +563,7 @@ For each component you find, return a JSON array:
     "supportingComponents": ["ChildA", "ChildB"],
     "scope": "GLOBAL|DOMAIN|PAGE",
     "sourceFile": "src/path/to/file.tsx",
-    "citations": [{"type": "code", "reference": "<code-node-id>"}]
+    "citations": [{"type": "code", "name": "<path>", "reference": "<repo>/<path>"}]
   }
 ]
 
@@ -839,16 +822,14 @@ After validation, populate `citations` on every registry entry by
 looking up source files in the code ontology graph.
 
 1. **Collect unique `sourceFile` paths** from all registry entries
-2. **Batch-query `Code_Graph_Search`** — one call per unique path:
-   ```
-   Code_Graph_Search(uuid: PROJECT_UUID, query: "<relative-file-path>")
-   ```
-3. **Cache results** — map `sourceFile → code-node-id`
+2. **Confirm the files exist in the code graph** with exact lookups, not one semantic search per file, e.g.
+   `Get_Code_Nodes_By_Label(uuid, label: "File", filters: {"path": {"$in": [<batch of paths>]}})`.
+3. Citations name the file (`<repo>/<path>`; the backend resolves it), not a code-node id.
 4. **Write citations back** to each registry entry:
    ```json
-   "citations": [{"type": "code", "reference": "<code-node-id>"}]
+   "citations": [{"type": "code", "name": "<path>", "reference": "<repo>/<path>"}]
    ```
-   If no code node found for a `sourceFile` → set `"citations": []`
+   A file not found in the code graph keeps its citation and is listed in the summary.
 5. **Write `existingcomponents.json` to disk** with citations populated
 
 > **Why store citations in the registry?** Downstream skills
@@ -859,102 +840,14 @@ looking up source files in the code ontology graph.
 
 ---
 
-## Step 4: (Optional) Write to the Design Graph
+## Step 4: No graph write — components are created by the design run
 
-> **Only if user chose Option 2 in Phase 0c.**
-
-### 4a. Build component payloads
-
-Group components into batches by page. For each page, build a minimal
-payload with a placeholder Page wrapper:
-
-```json
-{
-  "userJourneys": [
-    {
-      "name": "Component Registry: {PageName}",
-      "description": "Auto-generated component inventory for {PageName}",
-      "platform": "{OUTCOME_PLATFORM}",
-      "flows": [
-        {
-          "name": "Component Scan: {PageName}",
-          "modality": "WEB",
-          "platform": "{OUTCOME_PLATFORM}",
-          "stepIds": [],
-          "pages": [
-            {
-              "name": "{PageName}",
-              "pageType": "DETAIL",
-              "platform": "{OUTCOME_PLATFORM}",
-              "stepIds": [],
-              "citations": [{"type": "code", "reference": "<code-node-id-for-page-file>"}],
-              "components": [
-                {
-                  "name": "ComponentName",
-                  "type": "ORGANISM",
-                  "platform": "{OUTCOME_PLATFORM}",
-                  "description": "...",
-                  "designSystemRef": "...",
-                  "supportingComponents": ["ChildA", "ChildB"],
-                  "actionIds": [],
-                  "citations": [{"type": "code", "reference": "<code-node-id-for-component-file>"}]
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-**Per-node citations:** Before building the payload, look up each
-page/component source file via `Code_Graph_Search` to get the code
-ontology node ID. Attach as `{"type": "code", "reference": "<id>"}`.
-Skip if no code node is found — do NOT block the write.
-
-The placeholder UserJourney carries no `scenarioId` (there is no scenario
-to link). `{OUTCOME_PLATFORM}` is the platform resolved in the Guard.
-
-> **Note:** These are placeholder containers to get components into
-> the graph. When `/breeze:generate-design-from-ui` runs later, its
-> `ifExists: "reuse"` creates find these components by `name + platform` —
-> they sit on the target Outcome platform — and link them to real
-> UserJourneys/Flows/Pages.
-
-### 4b. Write through sync-nodes, one page batch at a time
-
-Write each page payload to `.breeze/components/sync_<page-slug>.json` and send
-it with the shared script (foreground, Bash timeout ≥ 300000 ms; the payload
-never crosses a tool-call argument):
-
-```bash
-RESULT=$(python3 "<pluginRoot>/skills/shared/sync/sync_nodes.py" design ".breeze/components/sync_<page-slug>.json" \
-           --project "<projectUuid>" --api-base "<apiBase>")
-EXIT=$?
-```
-
-The script turns the tree into sync-nodes operations in ONE transaction per
-page: every create carries `ifExists: "reuse"`, so a Flow / Page / Component
-already in the project with the same `name + platform` is reused (linked,
-only its empty fields filled), never duplicated — a component seen on several
-pages lands once. Nested `children` become Component→Component links;
-`props` / `states` / `slots` are sent as JSON. It dry-runs first, retries
-network failures with the same `batchId` (a rerun replays, never writes
-twice) and prints ONE JSON line (`status`, `created`, `reused`, `problems`).
-
-| Exit | Action |
-|---|---|
-| `0` | Page written. Add `created` / `reused` to the run totals. |
-| `2` | Refused — `problems[]` names the entry (`index`, `label`, message). Fix that node ONCE (missing `platform` / `type` / `modality`, lowercase enum) and rerun. Still `2` → record the page as failed, continue. |
-| `1` | Network or server error after the script's retries → record the page as failed, continue. |
-
-> **No sync back needed.** Reuse is by name + platform, not UUID.
-> `existingcomponents.json` is already accurate from the incremental
-> writes in Step 2c.
-
----
+This skill writes **only** `existingcomponents.json`. It does not create Component nodes: the backend accepts a
+Component only under a Page → Flow → UserJourney that is linked to a real Scenario, so a component cannot be put in
+the graph on its own (a placeholder UserJourney without a scenario is refused: "UserJourney CREATE requires a
+link to Scenario"). `/breeze:generate-design-from-ui` creates each component the first time a page uses it, by
+its registry name on the Outcome platform, and reuses it after that (`ifExists: "reuse"` by name + platform).
+Registry entries keep `"id": null` until then.
 
 ## Step 5: Output Summary
 

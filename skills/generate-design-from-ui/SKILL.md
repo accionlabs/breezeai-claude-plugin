@@ -48,13 +48,14 @@ reads actual code for accurate component discovery.
 | 1 | `/breeze:setup-project` | Link Breeze project, create `.breeze.json` | None |
 | 2 | `/breeze:generate-functional-from-ui` | Build functional graph (Persona → Outcome → Scenario → Step → Action) from the UI codebase | Step 1 |
 | 3 | `/breeze:generate-component-registry` | Pre-scan UI repo, classify all components (ATOM/MOLECULE/ORGANISM/TEMPLATE), write `existingcomponents.json` | Step 1 + UI repo |
-| 3b | `/breeze:generate-page-registry` *(optional)* | Scan the router, name and type every page (or only the pages of chosen outcomes / scenarios), write `existingpages.json` | Step 1 + UI repo |
-| 4 | **`/breeze:generate-design-from-ui`** ← this skill | Generate design graph from functional graph + UI code. Uses component registry cache from Step 3 for faster, consistent classification | Steps 2 + 3 |
+| 3b | `/breeze:generate-page-registry` | Scan the router and the overlay screens (dialogs, drawers, panels), name and type every page once, write `existingpages.json` | Step 1 + UI repo |
+| 4 | **`/breeze:generate-design-from-ui`** ← this skill | Generate design graph from functional graph + UI code. Uses the component (Step 3) and page (Step 3b) registries so parallel sub-agents use the same names | Steps 2 + 3 + 3b |
 | 5 | `/breeze:analyze-design-deviations` *(optional)* | Compare generated design graph components against Figma design system — find drift, missing components, type mismatches | Step 4 + Figma export |
 
-> **Step 3 is optional but strongly recommended.** Without it, this skill
-> classifies every component from scratch per outcome. With it,
-> classifications are cached and consistent across parallel sub-agents.
+> **Steps 3 and 3b are required.** Sub-agents run in parallel and the backend reuses Pages and Components by
+> name + platform, so names must come from one list: the component registry (Step 3) and the page registry
+> (Step 3b). Without them, each sub-agent names screens and components on its own and the same screen ends up
+> as several nodes.
 
 ## Resources
 
@@ -616,7 +617,12 @@ All registries are **platform-scoped** when `PLATFORM_ID` is set:
 **Page registry** (`existingpages.json` / scoped variant, pre-populated by
 `/breeze:generate-page-registry` or by earlier runs):
 - **Exists and non-empty** → set `pageRegistryPath` to absolute path.
-- **Missing or empty** → set `pageRegistryPath` to `"none"`.
+- **Missing or empty** → STOP. Run `/breeze:generate-page-registry` first. Parallel sub-agents otherwise name
+  the same screen differently ("Projects Page" / "Project List"), and the backend, which reuses pages by
+  name + platform, creates one Page per name — duplicates the reconciliation pass cannot always see. Scoped
+  runs (one outcome, a few scenarios) may pass `--no-page-registry` to skip this gate.
+- Sub-agents copy registry names and types exactly and report screens missing from it as `newPages`; after
+  each batch the parent adds those to the registry (name, type, `sourceFile`, citations) before the next batch.
 - Entries with `"id": null` are registered but not yet in the graph:
   include them by name in the bulk payload (create), then write the real
   ID back in blocking gate 5.
@@ -810,7 +816,9 @@ This catches near-name mismatches across parallel agents.
 ### 4b. Page Reconciliation
 
 Filter to platform, then group by `(platform, name, pageType)`, merge
-true duplicates.
+true duplicates. Then group by **cited file** (`citations[].reference`): two Pages citing the same file are the
+same screen under two names (or one name with two types) — keep the one whose name is in the page registry, move
+the other's Flow / Component links to it, delete it (sync-nodes `move` + `delete`), and log the pair.
 
 ### 4c. Component Reconciliation
 

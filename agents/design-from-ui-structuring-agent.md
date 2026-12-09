@@ -158,6 +158,22 @@ When you discover a component in the UI code:
 
 ---
 
+### Page registry (names are fixed)
+
+If `PAGE_REGISTRY` is not `"none"`, read `existingpages.json` too. It lists every screen of the app — routes and the
+overlay screens (dialogs, drawers, panels) that hold their own form, list or detail — with one `name` and one
+`pageType` each. Parallel agents design the same screens, and the backend reuses a Page by name + platform, so:
+
+- **A screen in the registry is written with its registry `name` and `pageType`, copied exactly** (never
+  "X Page" for registry "X", never another type). Match by `sourceFile` / `routes`, not by your own name for it.
+  Use its `citations` as-is.
+- A screen you need that is **not** in the registry: name it with the registry's naming rules
+  (`generate-page-registry` Step 2), create it, and list it under `newPages` in your summary line so the parent
+  adds it to the registry.
+- Do not edit `existingpages.json`; the parent owns it.
+
+---
+
 ## Phase 0b: Fetch Scenarios & Steps/Actions via Python Script
 
 > **CRITICAL — do this BEFORE Phase 1.** Without scenarios, stepIds, and
@@ -238,6 +254,7 @@ routes/pages this outcome maps to. Strategies:
    scenario/step keywords
 3. **Code_Graph_Search** — as accelerator for complex routing
 
+With a page registry, resolve each target to its registry entry (by route / `sourceFile`).
 Group scenarios by target page (most will share one).
 These are the **primary pages** — the starting points for each scenario.
 
@@ -382,7 +399,8 @@ For each modal/dialog/drawer discovered:
 2. **Determine which branch triggers it** — is the open call inside
    branch-specific code?
 3. Read the component briefly — does it have its own form/state?
-   - **Yes (feature-rich)** → treat as a separate page in THAT branch's flow
+   - **Yes (feature-rich)** → treat as a separate page in THAT branch's flow (with a page registry: the
+     registry entry whose `sourceFile` is that component; `kind` is `dialog` / `drawer` / `panel`)
    - **No (viewer/confirm)** → treat as components within the parent page
 4. If feature-rich, add to `allPages` and run Type B greps on it
 
