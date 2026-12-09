@@ -20,22 +20,47 @@ system prompts.
 | Record (filename `TYPE(KEY).json`) | Meaning | Used for |
 |---|---|---|
 | `MAPL(<appId>)` | **Application recipe** — the ordered step flow | Scenario skeleton + steps + action verbs |
-| `MSCR(<screenId>)` | Screen layout (grid of field codes) | which fields a screen shows |
-| `MFID(<fieldGroup>)` | **Field definitions** — code + label per field | 100% field enumeration |
-| `MFLT(<filterId>)` | Declarative DB query (conditions, joins, output columns, sort) | System data-read actions + field detail |
+| `MSCR(<screenId>)` | Screen layout — a positional grid of **widget tokens** in `MSCRP.<date>.<row>.MSCRP01`. It does **NOT** list field codes | screen shape; row positions |
+| `MFID(<screenId>)` | **One record per field, MANY records per file** — the file is keyed by screen and its `values[]` array holds every field of that screen, commonly tens, sometimes hundreds. Per record: `MFIDAK3` = the full field code, `MFIDC01` = its screen, `MFIDP01` = its label, `MFIDP02` = its section, `MFIDP09` = a list/reference id where present | 100% field enumeration |
+| `MFLT(<filterId>)` | Declarative DB query. `MFLTD01` business name, `MFLTC01` base table, `MFLTP01` = **primary conditions**, `MFLTP02` secondary conditions, `MFLTP03` joins, `MFLTP04` output columns, `MFLTP05` sort, `MFLTP06` aggregates, `MFLTP07` parameter defaults, `MFLTP08` empty/default handling | System data-read actions + field detail |
+| `MWRT(<writeId>)` | **DataWrite definition** — target table (`MWRTC01`) + the full declared column map (`MWRTP`). The declared shape of what a `WriteData` persists | System write actions **and field enumeration** (the provable column list for a `WriteData`, which the Java handler is not) |
 | `CRUD(<module_table>)` | Per-table CRUD access (custom-HTML modules) | System data actions + columns |
 | `MMSG(<appId_code>)` | User/validation messages | action descriptions / error branches |
 | `MCAP(<screenId>)` | **Screen caption / label definitions** (`MCAPP01` = label text) | **field labels for custom-HTML screens that have NO `MFID`** — a second field source for the 100% gate |
-| `PNTC(<appId_code>)` | Notification / mail templates (subject, body, `${ReplaceKey}` tokens) | System-half notification actions — what is sent, to whom, against what deadline |
+| `PNTC(<appId_code>)` / `MYLD` / `MERR` | Call-script, letter/mail and error-notification templates (subject, body, `${ReplaceKey}` tokens) | System-half contact, delivery and failure-notification action descriptions — what is sent, to whom, against what deadline |
+| `CCTC(<appId>_<seq>)` | Custom tab/content record — `CCTCD01..04` tab id/label/anchor/init call, `CCTCD05` **embedded JavaScript, including `$.ajax` calls** | human tab flows + `REST` apis[] — endpoints live HERE, not only in `web/*.js` |
+| `MYSC(<scriptId>)` | **Judgment-script table** — declarative decision rules (condition columns `MYSCC*`, field refs `MYSCD*`, rule text `MYSCS*`) | System decision/validation actions; the business rules behind a judgment app |
+| `POUT` / `PFOR` / `PFIN` / `PTET` | Output-data / print-form / finish / test definitions. `POUT` names its **source filter** | System output-generation actions + the filter they read |
+| `MCNT` | Counter / sequence definition | System action detail where a number is issued |
 | `WWZA` / `WWSC` / `WWSS` | Wizard definition / Wizard screen definition / Wizard sub-screen (questions + inputs) | Wizard-driven apps — the definition trio the Wizard runtime renders |
 | `MAAP` / `MASC` | Batch app / schedule defs (`*-starter`, `pippen-*`) | System persona, scheduled trigger |
 | `mod.json` | Vert.x module descriptor | module identity |
+
+> **Filename reality check.** Most records are `TYPE(KEY).json`, but some repos hold
+> **non-standard filter filenames** such as `Filter_<appId>_<filterId>.json` — real filters that a
+> `MFLT(*)` glob never matches. Always glob `**/json/*.json` as a backstop and classify by the
+> record's own `*AK1` type field, not by filename alone. Unclassified files in a `json/` folder are
+> a finding, not noise — list them in `audit.warnings[]` / `unclassifiedRecords[]`.
 
 > **`MCAP` matters for the hard gate.** Some modules declare their fields ONLY in `MCAP` —
 > custom-HTML screens with no `MFID` at all. If you enumerate from `MFID`/`MFLT`/`CRUD` alone,
 > `audit.declaredFields[]` comes back EMPTY and `field-coverage` passes **vacuously at 0/0**: the
 > financial-completeness guarantee silently does not hold. Whenever a screen resolves no `MFID`,
 > look for `MCAP` before concluding the app declares no fields.
+
+### Field codes: derived, and often not declared locally
+
+A field code is **composed**, not listed: `<screenId><row><typeLetter><seq>` — the row comes from the
+`MSCR` grid position, the type letter from the widget token at that position. **The `MAPLQ04`
+parameter lists are the most reliable local inventory of the field codes an app actually uses** —
+harvest them from there as well as from `MFID`.
+
+Expect codes with **no local `MFID` record** (no label available in the tree). That is normal, not a
+parsing error. When it happens: use the code itself in the action, say what it does from the `MAPL`
+step and the filter it feeds, and record the codes in `audit.warnings[]` as `"field codes referenced
+with no local MFID: …"`. **Never invent a label.** Do NOT add an undeclared code to
+`audit.declaredFields[]` — the `field-coverage` gate is asserted against what is declared; padding
+it with unlabelled codes converts a clean pass into a false one.
 
 ### MAPL internals
 
@@ -71,8 +96,9 @@ system prompts.
 |---|---|---|
 | `ShowScreen <S###>` | **Human** | a UI step — user provides/reviews the fields on that screen (`MSCR`+`MFID`) |
 | `DoFilter <H###>` | **System** | a data-read — resolve `MFLT(<H###>)`; action describes the query, joins, conditions |
-| `DoFilter $CustomFilterXXXX` | **System** | a custom read — read the Java handler `CustomFilterXXXX.java`; describe its logic |
-| `WriteData <Handler>` | **System** | a write/side-effect — read `<Handler>.java`; describe the persisted/output data |
+| `DoFilter $CustomFilterXXXX` | **System** | a custom read. Resolve it per "Resolving a handler target" below — the class is almost always in the tree — and where `MFLT(XXXX)` also exists that record carries the query (`$CustomFilter<filterId>` ⇒ `MFLT(<filterId>)`). Read both when both exist |
+| `WriteData <Handler>` | **System** | a write/side-effect. `MAPLQ03` is an **EventBus address, not a file path** — resolve it per "Resolving a handler target" below, and read the `MWRT` it writes (declared column map) where one exists; describe the persisted/output data |
+| `WriteData DetermineRoleByWebAppEngine` | **System** | role resolution — the engine resolves the signed-in user's role into `$role` at runtime. Emit ONE System action ("Resolve the operator's role"); if later steps branch on `$role`, the app serves MORE THAN ONE human persona — see "Persona rules" |
 | `GoApplication <appId>` | **Human** | a **hand-off to another application** — the user completes here and continues in `<appId>`. Emit ONE terminal action naming the target *capability* (not the app id) |
 | `GoApplication @<param>` | **Human** | same, target resolved at runtime — resolve `@<param>` against the `MAPLP` parameter names before giving up |
 | `EndApplication` | — | terminal; not emitted as an action |
@@ -95,6 +121,99 @@ actually runs — e.g. one real-world life event that chains several modules tog
    aggregates these into a journey map artifact.
 4. **Do NOT fabricate a graph edge.** The schema is a tree; there is no relation field. The
    hand-off lives as an action + description + the `audit` record — nothing else.
+
+---
+
+## ⚠️ Every record file is an ARRAY: read `values[]`, never `values[0]`
+
+A metadata file is `{"values":[ … ]}`. Most record types hold exactly one element, so `values[0]`
+looks right — and for `MFID` and `MMSG` it is catastrophically wrong.
+
+`MFID` is the one that matters most: the file is keyed by SCREEN and its `values[]` array holds one
+record per field of that screen — commonly tens, sometimes hundreds. `MMSG` also carries several.
+`MAPL`, `MSCR`, `MFLT`, `CRUD`, `MWRT`, `MAAP`, `MASC`, `MCAP`, `CCTC` and `MYSC` normally hold one
+record each, which is exactly why `values[0]` passes unnoticed until it reaches `MFID`.
+
+Reading `values[0]` of an `MFID` file yields ONE field for a screen that declares dozens, which
+collapses the field universe by an order of magnitude — and because `field-coverage` asserts against
+whatever you enumerated, it then reports a clean `N/N`. A silent, self-certifying failure.
+**Always iterate `values[]`.** If a screen appears to declare one field, that is this bug, not the
+data.
+
+Confirm the records-per-type ratio for the tree in front of you before the first app, and put it in
+the run notes:
+
+```bash
+python3 - <<'PY'
+import json,glob,collections
+c=collections.Counter()
+for p in glob.glob('*/json/*(*).json'):
+    t=p.split('/')[-1].split('(')[0]
+    try: c[t]+=len(json.load(open(p))['values'])
+    except Exception: pass
+print(sorted(c.items()))
+PY
+```
+
+## Field labels: an input's label is the `L` record in its own row
+
+On this platform `MFIDP01` is **empty on most input widgets** — the engine renders an input box with
+no caption of its own. The label the user actually reads is a **separate `L`-type field in the same
+screen row**, the caption drawn beside the input:
+
+| Input field | Its label record | where the label text sits |
+|---|---|---|
+| `<screen>03E01` | `<screen>03L01` | that record's `MFIDP01` |
+| `<screen>04E01` | `<screen>04L01` | that record's `MFIDP01` |
+
+(The row is the two digits after the screen id, so the pairing is exact, not a guess.)
+
+Resolve a field's label in this order: its own `MFIDP01` → the `MFIDP01` of `<screen><same row>L01`
+→ the `MCAP` caption for that screen → the bare code, recorded in `audit.warnings[]`. Row pairing is
+what recovers the great majority of input labels; skipping it leaves most input actions reading
+`Enter <field code>` instead of `Enter <business field name>`, which is the difference between a
+reviewable graph and a code dump. **Report the three counts** (own label / paired / unresolved) in
+`audit` so the run's label quality is visible per tree rather than assumed.
+
+Widget letters seen in these codes: `E` input · `D`/`U` date and picker inputs · `L` label ·
+`H` header · `T`/`I`/`P` display and grid columns · `B` button · `R` formatted result. Treat this as
+the usual convention and confirm it against the tree's own `MSCR` tokens; a project may add letters.
+
+## Resolving a handler target (`WriteData` / `$CustomFilter`)
+
+`MAPLQ03` for a handler step is the handler's **EventBus address**, declared inside the implementing
+class as `public static final String BUS_NAME = "<that exact string>"` and bound in the module's
+`ServiceServer.java` (`serviceEventBus.put(X.BUS_NAME, new X())`). The address takes the form
+`<repo-or-appId>/<Name>` or a bare `<Name>`.
+
+**The class filename is frequently NOT the address**, so a `Glob` for `<Name>.java` fails even
+though the handler is right there in the named repo. The filename commonly differs from the address
+by word order or by an added prefix:
+
+| Address in the `MAPL` | Implementing file |
+|---|---|
+| `<repo>/WriteData<Thing>` | `<Thing>WriteData.java` |
+| `<repo>/<Thing>` | `WriteData<Thing>.java` |
+
+On a large tree this accounts for the great majority of handlers a filename glob reports as missing.
+So a failed `Glob` says nothing — go through the order below, and do not give up before the last
+step:
+
+1. `Grep` the **whole target string** (the `<repo>/<Name>` form included, quoted) under the named
+   repo, or under the current repo for a bare name. The hit is the `BUS_NAME` line of the
+   implementing class — read that file.
+2. No hit: `Grep` the target in the repo's `ServiceServer.java` / `*Server.java` registry and follow
+   the class it binds.
+3. Still nothing: `Glob` `**/<Name>.java`, then the word-swapped forms (`<X>WriteData` ⇄
+   `WriteData<X>`).
+4. Only after all of those: treat it as engine-provided or out-of-tree — an `engine/*` address,
+   `DetermineRoleByWebAppEngine`, or a `<repo>/…` address whose repo is not in this tree. Describe
+   the operation from the `MAPLQ04` parameters, cite the `MAPL` step, and log `audit.warnings[]`.
+   Expect this to be a small minority of targets; **count them and report the count**, because a
+   high number means either a genuinely missing repository (raise it with the caller) or that steps
+   1–3 were not really tried.
+
+Never cite a path you did not read, and never claim a handler is missing before step 4.
 
 ---
 
@@ -227,9 +346,9 @@ Outcomes/Scenarios — never create a second Outcome that means the same thing.
 - **`Event`** — internal Vert.x EventBus calls, `DoFilter` (Data-API filter), custom-filter
   EventBus addresses, `WriteData` handlers. `method` = verb (`DoFilter`/`WriteData`/address),
   `url` = filter id / handler name, `request`/`response` = field shapes **serialised as STRINGS**.
-- **`REST`** — only the explicit browser `$.ajax` calls in custom-HTML modules
-  (`src/main/resources/web/*.js`), e.g. `POST /apy-common-screen/Script`. `method` = HTTP verb,
-  `url` = the endpoint path.
+- **`REST`** — the explicit browser `$.ajax` calls in custom-HTML modules
+  (`src/main/resources/web/*.js`) **and the ones embedded in `CCTCD05`**, e.g.
+  `POST /apy-common-screen/Script`. `method` = HTTP verb, `url` = the endpoint path.
 
 > ⚠️ **Schema reality (hard gate):** in `upsert.schema.json` every `apis[]` entry requires `type`,
 > `method`, `url`, `request`, `response` and **all five are `string`**. Passing an object for
@@ -270,12 +389,27 @@ Classify every declared field by its screen widget (from the `MSCR` layout + `MF
 
 Rules:
 
-1. **Enumerate** all field codes+labels from every `MFID` referenced by the app's screens,
-   every `MFLT` output-column map (`MFLTP04`), every `CRUD` column list, **and every `MCAP`
-   caption record (`MCAPP01`) for screens that resolve no `MFID`**. Record them in
-   `audit.declaredFields[]` as `{source, code, label, editable:<true|false>, widget:"<E|L|H|R|I|P|B|…>"}`.
-   `MCAP` entries carry a label but no widget code — infer `editable` from the surrounding HTML
-   input element and set `widget:"MCAP"`.
+1. **Enumerate** all field codes+labels from **every** declaring record the app touches:
+   - every `MFID` referenced by the app's screens — **iterating the whole `values[]` array** (one
+     record per field; see "Every record file is an ARRAY"), each label resolved by row pairing (see
+     "Field labels"),
+   - every `MFLT` output-column map (`MFLTP04`) — entries are `[<alias>, <source expression>,
+     <flag>]` triples with **no human label**: use the alias as the code and the expression as its
+     detail,
+   - every **`MWRT` column map (`MWRTP`)** — the declared shape of each `WriteData` target. Do NOT
+     rely on reading the Java handler alone: the handler shows logic, `MWRT` shows the declared
+     columns, and only the latter is provably complete,
+   - every `CRUD` column list,
+   - every field rendered or posted by a **`CCTC`** record's embedded JS (`CCTCD05`),
+   - for a batch app, every **`MAAPQ`** input parameter,
+   - **and every `MCAP` caption record (`MCAPP01`) for screens that resolve no `MFID`**.
+
+   Record them in `audit.declaredFields[]` as
+   `{source, code, label, editable:<true|false>, widget:"<E|L|H|R|I|P|B|…>"}`. `MFLT`, `MWRT`,
+   `CRUD` and `MAAPQ` entries are `editable:false` (data, not user input). `MCAP` entries carry a
+   label but no widget code — infer `editable` from the surrounding HTML input element and set
+   `widget:"MCAP"`. Where a screen has an `MCAP` caption, prefer it for the **human action label**
+   (it is the wording the user actually sees, and `MCAPP01_en` gives you the English directly).
 
    **If the app has screens but you end up with ZERO declared fields, that is a finding, not a
    pass.** Say so explicitly in `audit.warnings[]` — `field-coverage` will report 0/0 and succeed
@@ -357,8 +491,21 @@ Follow the single source of truth — `../../shared/functional/core.md` plus
   Never invent a role that no evidence supports.
 - **System persona** — `DoFilter`/`WriteData`-only apps, `*-starter` async modules, `pippen-*`
   batch (`MAAP`/`MASC`), internal EventBus handlers.
-- **External System persona** — inbound integrations: SOAP/Axis (`lib/axis.jar`), partner
-  callbacks, file-ingest (`fileg-*`).
+- **External System persona** — any flow that crosses the organisation's boundary, in **either**
+  direction:
+  - *inbound* — SOAP/Axis (`lib/axis.jar`), partner callbacks, file-ingest (`fileg-*`);
+  - *outbound* — a module that calls a **third-party / vendor API**. Signals: an HTTP client posting
+    to a configured non-internal host, an `apiKey`/token passed to it, the vendor's or service's own
+    name in a class, constant or response type, or a `REST`-typed call whose `url` is not one of this
+    platform's own paths. A module like this is **not** plain `System` — the third party is a
+    participant in the flow and must be visible in the graph.
+
+  When the module both serves internal callers and calls out, emit the internal processing under
+  `System` and the boundary-crossing call under `External System`, sharing the Outcome name.
+- **Config-driven endpoints.** Batch and integration modules usually build their URL at runtime (a
+  prefix in `batch_config.json` plus a path supplied by configuration), so there is no literal URL to
+  cite. Write `apis[].url` as `<VendorOrService>/<path>` with the vendor named, put the configuration
+  source in the action description, and **never invent a hostname**.
 - Forbidden persona names (engine/tech): never `Engine`, `Verticle`, `Filter`, `Handler`,
   `Module`, `API`, `WebAppEngine`, etc.
 
@@ -372,5 +519,11 @@ Follow the single source of truth — `../../shared/functional/core.md` plus
 | has `MAPL` + `src/main/resources/web/*.html` + `*.js` `$.ajax` | web app (Flavor B) | Human + System (REST apis) |
 | name `*-starter`, has `batch_config.json` / `MAAP` / `MASC` | async/batch trigger | System |
 | `pippen-*` | batch worker | System |
-| only `.git` + empty `README.md` | EMPTY placeholder (`epy-*`) | SKIP |
-| `lib/axis.jar`, SOAP client | integration | External System |
+| `lib/axis.jar`, SOAP client; or an outbound third-party/vendor call | integration | External System |
+| **no `MAPL` and no `MAAP`**, only `.java` (e.g. `*-library-*`, `*-interface`) | **pure library / shared code — no entry point** | SKIP → `skipped[]`, reason `"library, no entry point"` |
+| **no `MAPL`/`MAAP`** but Java has a Vert.x `Router` with `router.get/post(...)` | **real REST service — WRONG SKILL** | SKIP → `skipped[]`, reason `"REST service → use /breeze:generate-functional-from-backend"`, and name it in the summary |
+| no `json/` folder and no `.java` at all (empty or `.git`-only clone, any naming) | EMPTY placeholder (`epy-*`) | SKIP → `skipped[]`, reason `"empty module"` |
+
+**Every skip goes in `skipped[]` with its reason and appears in the discovery summary line — a
+silent skip is a coverage hole.** Classify **every** directory under the root, not only those that
+hold a `MAPL`.

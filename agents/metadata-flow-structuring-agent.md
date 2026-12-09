@@ -68,12 +68,38 @@ If `PERSONA_HUMAN` is `null`, build ONLY the System subtree (skip the human half
    read the `MAPLP` parameter names (needed to resolve `@`-prefixed `GoApplication` targets) and,
    when `MAPLR` / `MAPLS` are present, the button→route table and step-transition chain — they
    define the app's branches. (`MAPLD03` is the entry/control handler name, **not** a role.)
-2. For each `ShowScreen <S###>` step: `Read` `MSCR(<S###>).json` (layout) and the `MFID(*)` files it references (field codes + labels). These drive the human half + field enumeration.
+2. For each `ShowScreen <S###>` step: `Read` `MSCR(<S###>).json` (the widget-token grid) and the
+   `MFID(*)` file(s) it references. **Iterate the WHOLE `values[]` array of each `MFID` file — it
+   holds one record per field of that screen, commonly tens of them.** Taking `values[0]` gives you
+   one field for the entire screen, collapses the field universe by an order of magnitude, and still
+   reports a clean coverage ratio (`RULES_PATH` → "Every record file is an ARRAY"). Resolve each
+   field's label per `RULES_PATH` → "Field labels": its own `MFIDP01`, else the **same-row `L01`**
+   record's label, else the `MCAP` caption, else the bare code plus an `audit.warnings[]` entry —
+   and report the three counts (own label / paired / unresolved) in `audit`. These drive the human
+   half + field enumeration.
    **If a screen resolves NO `MFID`**, `Glob`/`Read` `MCAP(*)` for that screen — custom-HTML modules
    often declare their labels only there. Skipping this leaves `declaredFields[]` empty and makes
    `field-coverage` pass vacuously at 0/0.
-3. For each `DoFilter <H###>` step: `Read` `MFLT(<H###>).json` — extract the output-column map (`MFLTP04`), conditions (`MFLTP02`), joins (`MFLTP03`), sort (`MFLTP05`), params (`MFLTP07`). For `DoFilter $CustomFilterXXXX`: `Glob`/`Read` the Java handler `**/CustomFilterXXXX.java` and summarize its logic.
-4. For each `WriteData <Handler>` step: `Read` `**/<Handler>.java` and any `MFLT`/`CRUD` it writes/outputs.
+3. For each `DoFilter <H###>` step: `Read` `MFLT(<H###>).json` — extract the business name
+   (`MFLTD01`), base table (`MFLTC01`), **primary conditions (`MFLTP01`)**, secondary conditions
+   (`MFLTP02`), joins (`MFLTP03`), output columns (`MFLTP04`), sort (`MFLTP05`), aggregates
+   (`MFLTP06`), parameter defaults (`MFLTP07`) and empty/default handling (`MFLTP08`).
+   **`MFLTP01` carries the main WHERE clause on most filters — never skip it.** Output columns are
+   `[<alias>, <source expression>, <flag>]` triples with **no human label**: use the alias as the
+   code and the source expression as its detail. For `DoFilter $CustomFilterXXXX`: read `MFLT(XXXX)`
+   where it exists AND resolve the handler class per `RULES_PATH` → **"Resolving a handler target"**
+   (grep the WHOLE target string first — it is an EventBus `BUS_NAME`, and the class filename usually
+   differs). Only when every step there fails is it engine-provided: describe it from the `MAPLQ04`
+   parameters and log an `audit.warnings[]` entry — never cite an unread path, and never declare a
+   handler missing before trying the `ServiceServer` registry and the word-swapped filename.
+4. For each `WriteData <Handler>` step: resolve the handler per `RULES_PATH` → **"Resolving a handler
+   target"** — `Grep` the WHOLE target string (`<repo>/<Name>` included) first, because it is an
+   EventBus `BUS_NAME` and the class filename usually differs; a `Glob` for `<Name>.java` alone
+   misses most of them. `Read` the class you find, **the `MWRT(*)` record it writes** (target table
+   `MWRTC01` + the declared column map `MWRTP` — this, not the Java, is the provable column list),
+   and any `MFLT`/`CRUD` it writes/outputs. `WriteData DetermineRoleByWebAppEngine` is role
+   resolution, not a data write — ONE action, and if later steps branch on `$role` the app serves
+   several human personas. Count unresolved targets and report the count in `audit.warnings[]`.
 5. **Read the browser JS — EVERY flavour, wherever it lives.** Glob `src/main/resources/**/*.js`
    (it is under `web/` in some modules and `js/` in others) and extract every `url:` in an `$.ajax`
    block, for the `REST` `apis[]`. Do NOT condition this on `FLAVOR`: Flavor A modules also make
@@ -124,14 +150,23 @@ If `PERSONA_HUMAN` is `null`, build ONLY the System subtree (skip the human half
    authorised proxy). A measured run captured this in only **38 of 50** human halves; one miss
    (`CEPAY0635`) had the check plainly at `CustomFilterSubmit.java:100`. Do the grep — do not decide
    from memory whether the app "looks like" it submits.
-10. Build your dedup context from the LIVE graph — `Functional_Graph_Search` + a persona-scoped `Get_all_personas`→`Get_all_outcomes_for_a_persona_id`→`Get_all_scenarios_for_a_outcome_id` read-back (one per persona half) — to find existing Outcomes/Scenarios to REUSE — do not duplicate.
+10. `Read` the app's `MCAP(<appId>_*)` records if present — the captions and confirmation-dialog
+   wording the user actually sees (`MCAPP01_en` gives you the English), used for human action labels.
+   Resolve every caption code against **its own owning screen** (see the caption-scoping rule in
+   `RULES_PATH`).
+11. If the repo has `CCTC(*)` records: `Read` them. `CCTCD05` holds embedded JavaScript — extract the
+   `$.ajax` endpoints from there too, not only from `web/*.js`, plus the fields it posts/renders.
+12. Build your dedup context from the LIVE graph — `Functional_Graph_Search` + a persona-scoped `Get_all_personas`→`Get_all_outcomes_for_a_persona_id`→`Get_all_scenarios_for_a_outcome_id` read-back (one per persona half) — to find existing Outcomes/Scenarios to REUSE — do not duplicate.
 
 ### Phase 2 — Enumerate 100% of fields (MANDATORY — financial gate)
 
 Build `audit.declaredFields[]` = every field from:
-- every `MFID` referenced by the app's screens → `{source:"MFID:<id>", code, label, editable, widget}`
-- every `MFLT` output column (`MFLTP04`) → `{source:"MFLT:<id>", code, label, editable:false, widget}`
+- **every record in `values[]`** of every `MFID` file the app's screens use → `{source:"MFID:<screen>", code, label, editable, widget}`, the label resolved by row pairing (never the bare code when a same-row `L` record carries one)
+- every `MFLT` output column (`MFLTP04`) → `{source:"MFLT:<id>", code, label, editable:false, widget}` — the alias is the code, the source expression its detail
+- every **`MWRT` column** (`MWRTP`) of every `WriteData` target → `{source:"MWRT:<id>", code, label, editable:false, widget}`
 - every `CRUD` column (Flavor B) → `{source:"CRUD:<table>", code, label, editable:false, widget}`
+- every field posted/rendered by a `CCTC` record's embedded JS → `{source:"CCTC:<key>", …}`
+- batch apps (`STEP_SOURCE: java`): every `MAAPQ` input parameter → `{source:"MAAP:<appId>", …}`
 - every `MCAP` caption (`MCAPP01`) for screens with no `MFID` → `{source:"MCAP:<id>", code, label, editable, widget:"MCAP"}`
   (`MCAP` carries a label but no widget code — infer `editable` from the corresponding HTML input)
 
@@ -200,11 +235,11 @@ Deduplicate by semantic field (same label across MFID/MFLT = one field). Record 
 
 **Citations — COMPLETE traceability (mandatory), cited LOW (core.md §7.1).** **Every scenario / step / action MUST carry ≥1 citation (MANDATORY — `validate.py citations` HARD-fails exit 2 on any empty one).** **Never author a `citations[]` on outcome / persona — omit the key entirely** (those are shared and merged by name across many apps → citing them pollutes the shared node; also HARD-fails exit 2). Cite at the action by default; you may NOT satisfy a node by citing its parent. Additionally, every source file you read MUST appear at least once across the scenario/step/action `citations[]` (the completeness gate is a union across levels) — one citation per distinct file:
 - the `MAPL(<appId>).json` — usually on the **scenario** (it spans the whole flow)
-- every `MSCR`/`MFID` you read (human half) — on the **step/action** for the screen/field it defines
-- every `MFLT`/`CRUD` you read (system half) — on the **action** for the `DoFilter`/`WriteData` it backs
+- every `MSCR`/`MFID`/`MCAP`/`CCTC` you read (human half) — on the **step/action** for the screen/field/tab it defines
+- every `MFLT`/`MWRT`/`CRUD`/`MASC`/`MAAP` you read (system half) — on the **action** for the `DoFilter`/`WriteData` / failure mode / batch input it backs
 - **every `.java` handler** you read — `CustomFilterXXXX.java`, each `WriteData*`/`writedata/*.java` handler, the verticle/server — on the **action** whose logic it implements
 - every `.js` (Flavor B) you read — on the action making the `$.ajax` call
-Each `{type:"code", name:<short label>, reference:"<REPO_NAME>/<relative path>"}`, reference starting with `<REPO_NAME>/`. Do NOT cite only the MAPL — the `.java` files carry the real logic (EventBus addresses, async job names, role codes, branch rules) and MUST appear. Track every file you `Read` in `audit.filesRead[]` so Phase 6 can verify completeness.
+Cite in each half only the files that half's `audit.filesRead[]` lists (see the per-half audit split in Phase 2) — the `MAPL` appears in both. Each `{type:"code", name:<short label>, reference:"<REPO_NAME>/<relative path>"}`, reference starting with `<REPO_NAME>/`. Do NOT cite only the MAPL — the `.java` files carry the real logic (EventBus addresses, async job names, role codes, branch rules) and MUST appear. Track every file you `Read` in `audit.filesRead[]` so Phase 6 can verify completeness.
 
 ### Phase 4 — Assemble `{payload, audit}` for each half
 

@@ -42,10 +42,19 @@ summary line with prefix `OK_RESUME · …`, and stop. The parent owns resume.
    from `json/`.
 2. Also `Glob` for `**/json/MAAP(*).json` and `**/json/MASC(*).json` — these are batch/scheduled
    apps (`*-starter`, `pippen-*`) that may not have a `MAPL`. Treat each `MAAP` as an app too.
-3. Build the repo set. For each repo, classify per `references/rules.md` → "Module classification":
-   web-app Flavor A, web-app Flavor B (has `src/main/resources/web/*.html`), async/batch starter,
-   batch worker, integration (`lib/axis.jar`), or EMPTY placeholder (only `.git` + empty README —
-   **skip these; record in `skipped[]`**).
+3. `Glob` `**/json/*.json` as a backstop and classify anything that is not `TYPE(KEY).json` by its
+   own `*AK1` type field — some repos hold non-standard filter filenames like
+   `Filter_<appId>_<filterId>.json` that a `MFLT(*)` glob never matches. Record stragglers in
+   `unclassifiedRecords[]`.
+4. Build the repo set — **every directory under ROOT, not only those with a `MAPL`**; a repo with no
+   app record still has to be classified and accounted for. Classify per `references/rules.md` →
+   "Module classification": web-app Flavor A, web-app Flavor B (has `src/main/resources/web/*.html`),
+   async/batch starter, batch worker, batch app with `MAAP` only, integration (`lib/axis.jar`), or
+   one of the SKIP classes — **pure Java library / no entry point** (`.java` but no `MAPL`/`MAAP`),
+   **real REST service** (Vert.x `Router` with `router.get/post(...)` → belongs to
+   `/breeze:generate-functional-from-backend`), or **empty module** (no `json/` and no `.java`,
+   whatever its name). Every skip goes in `skipped[]` with its reason, and the counts appear in the
+   summary line — a silent skip is a coverage hole.
 
 ### Phase 2 — Parse each MAPL recipe
 
@@ -132,7 +141,11 @@ Per `references/rules.md` → "Persona rules (metadata-app-specific)":
   When a repo yields more than one distinct `personaHuman`, add the repo to `mixedPersonaRepos[]`
   (top level of `applications.json`) so the parent surfaces it at the confirmation gate.
 - **System side** — every app with `DoFilter`/`WriteData` steps gets `personaSystem: "System"`,
-  unless the module is an integration (Axis/SOAP/fileg inbound) → `"External System"`.
+  unless the module **crosses the organisation boundary** → `"External System"`. Check **both**
+  directions with one `Grep` per repo: *inbound* — `lib/axis.jar`, SOAP, `fileg-*`; *outbound* — an
+  HTTP client posting to a configured external host, an `apiKey`/token handed to it, or a vendor's
+  own name in a class/constant/response type. Record what you found in `externalSystemEvidence` on
+  the app so the parent can report which third parties are in the flow.
 - Cross-check existing graph personas via `EXISTING_PERSONAS` and reuse exact names where they
   already exist (avoid `Admin` vs `Administrator` duplicates).
 
@@ -174,6 +187,7 @@ checkpoint the parent mutates per app.
       "doFilterCount": 5,
       "writeDataCount": 2,
       "goApplicationCount": 2,
+      "externalSystemEvidence": null,
       "hasRouting": true,
       "screens": ["S8KE", "S8KF", "S8KG"],
       "filters": ["H082", "H3NM", "H3NL", "$CustomFilterH3CJ"],
@@ -188,7 +202,12 @@ checkpoint the parent mutates per app.
       "status": "pending"
     }
   ],
-  "skipped": [{ "repo": "epy-agenda-control", "reason": "empty placeholder" }],
+  "unclassifiedRecords": [{ "repo": "<module>", "file": "json/Filter_<APPID>_<FILTERID>.json", "ak1": "MFLT" }],
+  "skipped": [
+    { "repo": "epy-agenda-control", "reason": "empty module" },
+    { "repo": "<module>-library-<year>", "reason": "library, no entry point" },
+    { "repo": "<module>-web", "reason": "REST service → use /breeze:generate-functional-from-backend" }
+  ],
   "completed": [],
   "failed": [],
   "remaining": ["CEPAY0476", "..."]
