@@ -244,6 +244,7 @@ Classify from evidence (code graph + file lists), not folder names:
 | `.aspx` / `.ascx` | `webforms` | `generate-functional-from-aspnet-webforms` (both halves) |
 | Razor views + controllers (`Views/**/*.cshtml` that are not `_partials`, `*Controller.cs`, `App_Start/RouteConfig.cs`, `<OutputType>Library</OutputType>`) | `mvc` | `generate-functional-from-ui` **and** `generate-functional-from-backend` on the same unit |
 | MAPL / MSCR / MFID metadata JSON | `metadata` | `generate-functional-from-metadata` |
+| Salesforce metadata: `sfdx-project.json` / `package.xml` with `classes/*.cls`, `lwc/`, `aura/`, `flows/`, `bots/`, `genAiPlannerBundles/`, `objects/` (SFDX `force-app/main/default` or mdapi `unpackaged/`) | `salesforce` | `generate-functional-from-salesforce` (both halves, plus its architecture + schema and design-registry steps; P3 personas come from its `sf_plan.py`, not detect-personas). A small `force-app/` inside a bigger repo is its own unit |
 | Library with no entry points (jar, npm widget lib, shared package) | `library` | **none** — added to `foldIn` of every unit that imports it |
 | DDL, migrations, ORM entities only | `schema` | `generate-architecture` (schema ingest) |
 | Terraform / Helm / k8s / pipelines | `infra` | `generate-architecture` |

@@ -40,6 +40,8 @@ SIDE_EFFECT_VERBS    = set(VERBS["side_effect_verbs"])
 INPUT_VERBS          = set(VERBS["input_verbs"])
 SYSTEM_PERSONAS      = set(VERBS["system_personas"])
 FORBIDDEN_PERSONAS   = set(VERBS["forbidden_persona_names"])
+# business roles that contain a tech word ("Service Manager", "Customer Service Representative")
+ALLOWED_PERSONA_PHRASES = sorted(VERBS.get("allowed_persona_phrases", []), key=len, reverse=True)
 IDENTIFIER_PATTERNS  = VERBS["identifier_patterns"]
 WIDGET_PATTERNS      = VERBS["widget_patterns"]
 
@@ -240,7 +242,10 @@ def cmd_persona(full, args):
     else:  # human
         if low in SYSTEM_PERSONAS:
             errs.append(f"human kind must NOT be System/External System, got '{name}'")
-        name_words = set(re.findall(r"[a-z]+", low))
+        stripped = low
+        for phrase in ALLOWED_PERSONA_PHRASES:
+            stripped = re.sub(r"\b" + re.escape(phrase) + r"\b", " ", stripped)
+        name_words = set(re.findall(r"[a-z]+", stripped))
         bad = name_words & FORBIDDEN_PERSONAS
         if bad:
             errs.append(f"persona '{name}' uses forbidden tech name(s): {sorted(bad)}")

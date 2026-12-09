@@ -45,6 +45,7 @@
 
   "system_personas": ["system", "external system"],
 
+  "allowed_persona_phrases": ["customer service", "field service", "service manager", "service agent", "service representative", "service rep", "service advisor", "service technician", "service coordinator", "service desk"],
   "forbidden_persona_names": [
     "developer", "engineer", "programmer", "architect",
     "api", "service", "component", "module", "worker",

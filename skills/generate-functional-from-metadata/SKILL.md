@@ -24,6 +24,7 @@ argument-hint: "[root-path]"
 > | ASP.NET **Web Forms** monolith (`.aspx`/`.ascx` + in-process backend, one repo) | `/breeze:generate-functional-from-aspnet-webforms` (single unified pass) |
 > | ASP.NET **MVC / Razor Pages** full-stack (Razor views + controllers, one repo) | run **BOTH** `-from-ui` (views) **and** `-from-backend` (controllers) — join by the action-route URL *(no unified skill yet)* |
 > | **◀ Vert.x metadata-driven app (MAPL / MSCR / MFID JSON) — THIS SKILL** | `/breeze:generate-functional-from-metadata` |
+> | Salesforce org metadata (Apex, LWC / Aura, Flows, Agentforce agents; SFDX or mdapi) | `/breeze:generate-functional-from-salesforce` (both halves in one pass) |
 >
 > This skill is ONLY for **Vert.x metadata-driven** codebases (features declared in MAPL/MSCR/MFID/MFLT/CRUD JSON). If the repo is imperative code (any of the rows above), stop and use that row.
 
