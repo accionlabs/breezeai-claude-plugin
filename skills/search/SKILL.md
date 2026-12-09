@@ -32,6 +32,14 @@ All tools below are read-only. Pass `projectUuid` (or `project_uuid` / `uuid`, p
     `Persona.persona`, `Outcome.outcome`, `Scenario.scenario`, `Step.step`, `Action.action`
     (Api has `method` + `url`). Filtering `{"name": ...}` returns **0 rows with no error**.
     `nameKey` (trimmed, lowercased) exists on every label but Api and is the safest name filter.
+  - **Find nodes by words with `$fulltext`** (keyword search, English + Japanese, best match
+    first): `label="Scenario", filters={"scenario":{"$fulltext":"coupon 割引"}}`, or on
+    `description`. Words may come in any order and mix languages; `$containsi` needs the exact
+    substring ("coupon checkout" finds "Apply coupon at checkout" only with `$fulltext`). Only on the
+    display field or `description` (not Api, not `embedText`); anything else returns 400. It
+    does not match a translation or synonym ("buyer" ≠ 購入者) — use `Functional_Graph_Search`
+    for meaning. `Get_all_Design_By_Label` and `Get_Architecture_Nodes_By_Label` accept it on
+    `name` / `description` too.
   - **`embedText` is the ancestry chain** (parent names + descriptions) and is filterable AND
     returned. `label="Action", filters={"embedText":{"$containsi":"<Outcome name>"}}` returns
     every Action under that outcome **in one call** instead of walking
@@ -82,12 +90,15 @@ All tools below are read-only. Pass `projectUuid` (or `project_uuid` / `uuid`, p
   Verified operators: `$eq`, `$in`, `$eqi` (case-insensitive equals), `$containsi`
   (case-insensitive substring), `$gt`/`$gte`/`$lt`/`$lte`, `$regex`/`$regexi`.
 
-  **⚠ `$ne` and `$fulltext` are NOT supported on ANY graph** — `buildGraphFilters` maps
-  neither. `$ne` falls through the switch and the condition is never pushed, so the filter
-  silently vanishes and you get **UNFILTERED rows that look like a successful narrow query**.
-  `$fulltext` maps to a Cypher fulltext index that is never created, so it 500s. To exclude
-  a value, filter positively on what you *do* want (`method: {"$in": ["GET","POST"]}`)
-  rather than negating.
+  **⚠ `$ne` is NOT supported on ANY graph** — `buildGraphFilters` does not map it. `$ne`
+  falls through the switch and the condition is never pushed, so the filter silently vanishes
+  and you get **UNFILTERED rows that look like a successful narrow query**. To exclude a value,
+  filter positively on what you *do* want (`method: {"$in": ["GET","POST"]}`) rather than
+  negating.
+
+  **`$fulltext` does not work on code labels** (File / Class / Function / Statement have no
+  keyword index; it returns 400). Use `$containsi` here. `$fulltext` is for functional, design
+  and architecture names and descriptions (see `Get_Functional_Nodes_By_Label`).
 
   | Goal | Query |
   |---|---|
