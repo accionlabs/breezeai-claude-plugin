@@ -14,7 +14,8 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ### Added
 - `/breeze:update-graph`: one skill that keeps the graphs in step with code changes, replacing
-  `update-functional-from-diff` and `update-design-from-diff` (both stay as aliases that point at it).
+  `update-functional-from-diff` and `update-design-from-diff`, which are removed (use
+  `/breeze:update-graph --ontologies functional` or `--ontologies design` for the same scope).
   `--from <PR#|base..head|since:<date>|last>`, `--ontologies functional,design,architecture,schema` to update only
   some, `--dry-run`, `--autonomous`, `--prune`. Per unit (one PR, or one range): exports the project's graph
   index, maps changed files to the nodes that cite them (`scripts/graph_index.py impact`; shared files flagged,
