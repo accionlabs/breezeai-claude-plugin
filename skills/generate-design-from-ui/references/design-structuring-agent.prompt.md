@@ -26,6 +26,7 @@ UI_REPO:               {{repo_root_absolute_path}}
 PROJECT_UUID:          {{project_uuid}}
 API_BASE:              {{api_base}}
 API_KEY:               {{api_key}}
+SYNC_SCRIPT:           {{sync_script}}
 SCRIPTS_PATH:          {{scripts_path}}
 OUTPUT_DIR:            {{output_dir}}
 REFERENCES_PATH:       {{skill_references_path}}

@@ -98,14 +98,17 @@ for non-MCP consumers:
 - `/breeze:onboard-repository` in **git-link** mode (REST calls to connect repos
   and poll ingest status) and in local **automatic upload** mode (the
   `breezeai-cog` CLI),
-- the REST `/functional-graph/v2/upsert` path used by
-  `/breeze:generate-functional-from-ui` (its flow-structuring sub-agent POSTs
-  with an `api-key:` header),
+- the REST **sync-nodes** writes (`POST /graph-sync/<projectUuid>/sync-nodes`, sent by
+  `skills/shared/sync/sync_nodes.py` with an `api-key:` header). Every skill that writes the functional, design
+  or architecture graph uses it: the generate-functional-from-* skills (UI, backend, Web Forms, Razor, metadata —
+  via their flow-structuring sub-agents), `/breeze:generate-design-from-ui`, `/breeze:generate-architecture`,
+  `/breeze:update-graph`, `/breeze:detect-personas` (and `-monorepo`), `/breeze:generate-component-registry`,
+  the `--write` modes of `/breeze:analyze-functional`, `/breeze:analyze-design` and `/breeze:analyze-architecture`,
+  and the fixes of `/breeze:validate-functional-graph` / `/breeze:validate-design-graph`. Every create reuses an
+  existing node of the same name under the same parent, and a resend of the same payload replays, so re-runs never
+  duplicate;
 - `/breeze:generate-code` in **ticket mode** (reads a ticket's saved Scope Analysis from
   `GET /ticket-items`).
-
-(Other functional-graph writers — `generate-functional-from-backend` and
-`analyze-functional --write` — write via MCP tools and need no key.)
 
 These skills prompt for the key on-demand and point the user at
 `<uiBaseUrl>/mcp/generate/key`. MCP-only and manual-upload workflows never need

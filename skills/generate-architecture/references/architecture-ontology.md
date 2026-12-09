@@ -42,7 +42,7 @@ generation-focused companion: which layer, which fields, and the gotchas.
 | **Services** | `domain[]` |
 | **Agents** | **`model_backend`**, **`tools_available[]`** |
 | **EventQueue** | *(common set only)* — the broker. Its topics/queues are `EventTopic` nodes (below), not fields. |
-| **DataLake** | **`model_type`** (relational / document / graph / warehouse / …), **`vector_db`** (engine name or "") |
+| **DataLake** | **`type`** (Relational / Elastic / Non-Relational / Graph / Key-Value / Object Store — see SKILL Phase 4), **`model_type`** (relational / document / graph / warehouse / …), **`vector_db`** (engine name or "") |
 | **ObservabilityMonitoring** | `pillers[]` (metrics/traces/logs), `alert_channels[]`, `self_monitored` (bool) |
 | **Infrastructure** | `cloud_provider`, `regions[]`, `deployment_model`, `node_count`, `cpu_cores_total`, `storage_pb`, `scalability`, `backup_frequency` |
 
@@ -189,6 +189,19 @@ tables/columns/indexes/views** (the only path that builds FK edges), **per-objec
 procedures** (the parser drops them), and **never** loop the per-object column endpoint
 (O(n²) re-embedding).
 
+
+### Graph-database schema (type `Graph`)
+
+```
+DataLake (type Graph)
+ ├─ GraphNodeType   name · properties[{name,type,required}] · description      (one per node label)
+ ├─ GraphEdgeType   name · from · to · properties · description                (one per relationship type + endpoints)
+ └─ GraphIndex      name · kind (range|unique|composite|fulltext|vector|existence) · definition
+```
+Written with sync-nodes (`create` + link to the DataLake). Natural keys: node type by name; edge type by
+(name, from, to); index by name — all case-insensitive, so a rerun reuses. `properties` is the whole list; an update
+replaces it.
+
 ## MCP tools
 
 | Operation | Tool |
@@ -197,7 +210,7 @@ procedures** (the parser drops them), and **never** loop the per-object column e
 | Read one layer (no semantic filter) | `Get_Architecture_Nodes_By_Label` (EventQueue rows carry `topicCount`) |
 | Read one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>)` — `Get_All_architecture_Graph` does not include topics |
 | Semantic search / dedup | `Architecture_Graph_Search` (`include_labels=[...]`) |
-| Create node | `Create_Architecture_Node` (`label="EventTopic"` also needs `event_queue_id`) |
+| Create node | Generation: one `sync_nodes.py ops` write (EventTopic links to its EventQueue). Single edits: `Create_Architecture_Node` (`label="EventTopic"` also needs `event_queue_id`) |
 | Update node | `Update_Architecture_Node` |
 | Read schema nodes | `Get_DataLake_Schema_Nodes` (`with_children` / `with_parent` / `filters`) |
 | Read ES nodes | `Get_DataLake_Schema_Nodes` |

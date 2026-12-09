@@ -58,6 +58,7 @@ Tag each EP with its persona from the EP type — never read auth code to derive
 | AWS Lambda (API Gateway — internal route) | **System** |
 | AWS Lambda (inbound webhook from 3rd-party, e.g. SendGrid event hook) | **External System** |
 | Webhook receiver (HMAC / partner-pushes-in), payment/partner callback, 3rd-party provider event-stream consumer | **External System** |
+| MCP server tool (called by AI clients — Claude, IDE agents, chat) | **External System** |
 
 ---
 
@@ -78,6 +79,8 @@ Read `package.json` / `pom.xml` / `build.gradle` / `pyproject.toml` / `requireme
 - Read the monorepo config to discover application names and their root paths. For NX workspaces, glob `apps/**/project.json` to find all project roots (they may be nested 2+ levels deep, e.g. `apps/source/api/project.json`, `apps/lambda/sitemap/project.json`).
 - Use glob patterns like `apps/**/src/**/*.controller.ts`, `apps/**/src/**/*.resolver.ts`, `apps/**/src/**/main.ts` instead of just `src/**/*.controller.ts`. The double-star `**` is critical — some monorepos nest apps two or more levels deep under `apps/` (e.g. `apps/source/api/`, `apps/lambda/content-indexer/`).
 
+**Python services (FastAPI / Flask / Django / Starlette):** routes live on `APIRouter`/`Blueprint`/`urlpatterns` objects mounted in `main.py`/`app.py` (`app.include_router(router, prefix=…)` — combine the mount prefix with the route path for `absoluteUrl`). Glob `**/routers/**/*.py`, `**/api/**/*.py`, `**/routes*.py`, `**/views.py`, `**/urls.py`, `**/main.py`. Queue consumers are often ONE loop with a **dispatcher that branches on a message field** (`event`, `type`, `action`): each branch is its own `Queue` entry point (`queueName` = the queue, `operation` = the event value). Autonomous-agent repos (`agents/<name>/…`) expose each agent through its trigger — an HTTP route, a queue/webhook consumer, a scheduler, or a CLI entry (`[project.scripts]` in `pyproject.toml`, `if __name__ == "__main__"`): record that trigger as the entry point.
+
 > See the skill's `references/rules.md` → "Framework detection table" for signals. (Embedded knowledge below; you do not have that file — use the signals you know.)
 
 ### Phase 2 — Discover REST routes
@@ -90,6 +93,9 @@ Only when the stack is .NET. Each **operation** is an entry point:
 - **ASP.NET Web API** — `[ApiController]` / `ControllerBase` actions with `[Route]` / `[HttpGet]` / `[HttpPost]` etc. → `type: "REST"` (same capture as Phase 2).
 
 Per operation capture: `serviceContract`/`controllerClass`, `methodName`, `file`, `line`, `parameters`, `requestType` (input message/DTO), `responseType` (return DTO), `category`, and mechanical `persona`. Append each to `entryPoints[]` with the `type` above and `status: "pending"`. The per-EP `backend-flow-structuring-agent` processes a `SOAP` entry point exactly like a REST route (request → handler → side effects) and emits its `apis[]` node with `type: "SOAP"` and the operation as the `url` — the join anchor the UI / ASPX side matches against.
+
+### Phase 2d — Discover MCP server tools
+When the repo is an MCP server (`mcp`/`fastmcp`/`@modelcontextprotocol/sdk` dependency; `@mcp.tool()`, `server.tool(...)`, `@server.call_tool`, `Tool(name=…)` registrations), **each registered tool is an entry point**: `type: "MCP"`, `operation` = the tool name exactly as clients see it, `title` = tool name, `file`/`line` = where it is registered (and `implFile` where its body lives), `parameters` = the tool's input schema fields, `category` = feature area, mechanical `persona: "External System"`. Count them in `meta.stats.mcp`. The per-EP flow agent handles an MCP EP like a REST operation called by an outside client: the tool name is the operation, its parameters are the request fields, the inbound Api record uses `method: "MCP"` and `url: "mcp://<tool name>"`, and the outbound REST calls the tool makes are its side-effect Apis. Any plain HTTP routes the server also exposes are ordinary REST EPs (Phase 2).
 
 ### Phase 2c — Internal service / façade entry points (monolith mode — flag for confirmation)
 Some apps (classic ASP.NET Web Forms monoliths, layered back-office apps) expose **no network boundary** for their core flows — the presentation tier calls a **façade / service layer in-process** (`*Facade` / `*Service` / `*Manager` classes, often behind `I*` interfaces, with constructor-injected repositories). The UI pass captures the user flow but joins to the backend on the **façade/service method name**, not a URL — so those methods must exist as System entry points for the join to land.
@@ -225,7 +231,7 @@ python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$OUTPUT_PATH" && ech
 
 **On success:**
 ```
-OK · framework: <name> · rest: <N> · graphql: <N> · queue: <N> · lambda: <N> · orphans: <N> · total: <N> · graphqlNeedsConfirm: <true|false> · path: <OUTPUT_PATH>
+OK · framework: <name> · rest: <N> · graphql: <N> · queue: <N> · lambda: <N> · mcp: <N> · orphans: <N> · total: <N> · graphqlNeedsConfirm: <true|false> · path: <OUTPUT_PATH>
 ```
 
 **On write failure:**

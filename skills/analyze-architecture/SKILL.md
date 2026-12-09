@@ -210,29 +210,74 @@ Apply the commit policy based on classification outcome:
 | Layer boundary violation | **Block** — redesign required |
 | Duplicate of existing | **Block** — propose reuse instead |
 
-Persist via `Create_Architecture_Node` (new) or `Update_Architecture_Node` (existing), in layer-hierarchy order:
-UserExperience → ApiGateway → Services → Agents → EventQueue → DataLake → ObservabilityMonitoring → Infrastructure.
+Persist through **sync-nodes** with the shared script `<pluginRoot>/skills/shared/sync/sync_nodes.py ops` — all
+nodes of the commit in ONE request (one transaction), not one MCP call per node. The MCP create/update tools are not
+used. The script needs the Breeze API key: env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`. If neither is
+set, ask once:
 
-**EventTopics** go right after their EventQueue: `Create_Architecture_Node(label="EventTopic", data={name, kind, …},
-event_queue_id=<EventQueue id>)`, dead-letter topics before the topics that name them in `deadLetter`. On update,
-do not send `queueId` (a topic cannot change queue), and send `payload` / `headers` / `routesTo` / `options` as full
-lists — each replaces the stored value. If the project has the old flat shape and no broker node exists, do not
-create one and do not convert the old nodes: flag it and ask the user how to add the new topic.
+> Committing to the architecture graph uses the Breeze REST API and needs a Breeze API key. Generate one at
+> `<uiBaseUrl>/mcp/generate/key` and paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
 
-### ⚠ LABEL PARAMETER — IMPORTANT
+Save it under `apiKey`, reply only "API key saved.", and never echo or log it.
 
-When calling `Create_Architecture_Node` or `Update_Architecture_Node`, the `label` parameter **MUST be the bare layer name** (`UserExperience`, `ApiGateway`, `Services`, `Agents`, `EventQueue`, `EventTopic`, `DataLake`, `ObservabilityMonitoring`, `Infrastructure`), **NOT with a `Label` suffix**.
+**6a. Build the ops** — write `.breeze/analyze-architecture/<slug>.ops.json` (slug from the Jira key or requirement
+title), one operation per committed node, in layer-hierarchy order: UserExperience → ApiGateway → Services → Agents →
+EventQueue → EventTopic → DataLake → ObservabilityMonitoring → Infrastructure.
 
-The tool's own schema description lists values like `UserExperienceLabel`, `ServicesLabel`, etc. — **this is misleading and returns a generic 400 error**. Always use the bare layer name.
+```json
+{"nodes": [
+  {"op": "create", "label": "Services", "ref": "svc-notify",
+   "set": {"name": "Notification Service", "description": "…", "scenario": ["<scenario id>"], "code_ontology_id": 42},
+   "citations": [{"type": "jira", "name": "PROJ-123", "reference": "https://…/browse/PROJ-123"}]},
+  {"op": "update", "label": "ApiGateway", "ref": "<existing id>", "set": {"description": "<changed text>"}},
+  {"op": "create", "label": "EventTopic", "ref": "t-order-cancelled",
+   "set": {"name": "order.cancelled", "kind": "topic", "payload": [{"name": "orderId", "type": "string"}]},
+   "links": [{"label": "EventQueue", "refs": ["<queue id or ref>"]}]}
+]}
+```
+
+- **New node** → `create` with a `ref` of your choice and the fields in `set`. No parent link: the backend links every
+  layer node to the project's `Architectural` root. The script adds `ifExists: "reuse"`, so a node already in the
+  graph with the same name is reused, never duplicated.
+- **Existing node** → `update` with its id as `ref` and only the changed keys in `set` (omit `type` on DataLake —
+  immutable once it holds schema).
+- **EventTopic** → `create` with `links: [{"label": "EventQueue", "refs": [<queue id, or the queue's ref when it is
+  created in the same request>]}]`; dead-letter topics before the topics that name them in `deadLetter`. On update,
+  do not send `queueId` (a topic cannot change queue), and send `payload` / `headers` / `routesTo` / `options` as
+  full lists — each replaces the stored value. Write them as real arrays / objects (the server rejects strings). If
+  the project has the old flat shape and no broker node exists, do not create one and do not convert the old nodes:
+  flag it and ask the user how to add the new topic.
+
+**6b. Write**
+
+```bash
+RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops .breeze/analyze-architecture/<slug>.ops.json \
+           --project <projectUuid> --api-base <apiBase>)
+EXIT=$?
+```
+
+Run it in the foreground (Bash timeout ≥ 300000 ms). It dry-runs first — if any operation is refused, nothing is
+written — then writes in one transaction with a `batchId` derived from the request, retrying network failures. It
+prints one JSON line (`status`, `created`, `reused`, `refs`, `problems`) and never prints the key.
+
+| Exit | Action |
+|---|---|
+| `0` | Committed. `refs` maps each `ref` to its node id — use them in the Step 7 COMMITTED TO GRAPH section. |
+| `2` | Refused — `problems[]` names the operation (`index`, `label`, message). Fix it ONCE (bare layer name, numeric field as a number, missing EventQueue link) and rerun. Still `2` → no graph change was made; report the problems. |
+| `1` | Network / server error after the script's retries. Rerun the same command once (an identical request replays, never writes twice). Still `1` → report it. |
+
+### ⚠ LABEL — IMPORTANT
+
+`label` **MUST be the bare layer name** (`UserExperience`, `ApiGateway`, `Services`, `Agents`, `EventQueue`, `EventTopic`, `DataLake`, `ObservabilityMonitoring`, `Infrastructure`), **NOT with a `Label` suffix**.
 
 ```
-✓ label: "UserExperience"     → success
-✗ label: "UserExperienceLabel" → 400 Bad Request
+✓ "label": "UserExperience"
+✗ "label": "UserExperienceLabel"   → refused
 ```
 
 ### Required fields on every committed node
 
-- **citation** — the Jira key + URL (Jira mode) or file path / hash (ad-hoc mode). Never commit a node without a citation.
+- **citation** — the op's `citations` array: `{"type": "jira", "name": "<key>", "reference": "<Jira URL>"}` (Jira mode), or `exDoc` / `prompt` / `code` (`reference` `<repo>/<path>`) in ad-hoc mode. Never commit a node without a citation.
 - **scenario** — array of Functional node IDs (for UserExperience / ApiGateway / Services only). Non-empty for these three layers.
 - **code_ontology_id** — the repo cluster ID from Code Graph results, when the component corresponds to existing code.
 

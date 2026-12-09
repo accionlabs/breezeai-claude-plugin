@@ -90,8 +90,9 @@ full-app scan with no linked project runs without one, and leaves
 
 Read `designGraph.platform` from `.breeze.json` as
 `generate-design-from-ui` does: `PLATFORM_ID = designGraph.platform.id`,
-else `""`. Set `OUTPUT_BASE` to `{uiRepo}/design_output/{PLATFORM_ID}` when
-set, else `{uiRepo}/design_output`. The file is `existingpages.json`, or
+else `""`. Set `OUTPUT_BASE` to the folder `generate-design-from-ui` reads registries from (the workspace root next to
+`existingcomponents.json`, or `{uiRepo}/design_output[/{PLATFORM_ID}]` when that is where the component registry
+is). The file is `existingpages.json`, or
 `existingpages.{PLATFORM_ID}.json` when `PLATFORM_ID` is set. Remind the
 user to keep `design_output/` in the UI repo's `.gitignore`.
 
@@ -139,6 +140,19 @@ For every route, record: `path`, the page file, the guard (protected or
 public, roles), and the parent layout. **Skip** redirects, wildcard / 404
 routes and layout-only routes (they render only an outlet).
 
+### 1b. Overlay screens (dialogs, drawers, sheets, side panels)
+
+Design agents model a dialog or drawer that holds its own form, list or detail as a Page (one step happens in it).
+List them too, so every agent uses the same name for them:
+
+- Find them with the framework's overlay patterns (React: `<Dialog`, `<Sheet`, `<Drawer`, `<Modal`, `useDisclosure`,
+  shadcn `DialogContent` / `SheetContent`; Angular: `MatDialog.open`, `MatBottomSheet`; Vue: `<el-dialog>`,
+  `v-dialog`), and component files named `*Dialog`, `*Drawer`, `*Sheet`, `*Modal`, `*Panel`.
+- Keep overlays that hold inputs, a table / list or a record's details. Skip confirmations ("Are you sure?"),
+  toasts, tooltips, popovers and menus: those are components on the page that opens them.
+- Record the file, the page(s) that open it (`openedFrom`, by registry name) and `kind`:
+  `dialog` | `drawer` | `panel`.
+
 ### Scoped mode (`--outcome` / `--scenarios`)
 
 1. Resolve the project (CLAUDE.md). Read the scenarios: for `--outcome`,
@@ -152,6 +166,9 @@ routes and layout-only routes (they render only an outlet).
    `usedByScenarios`.
 
 ## Step 2: Name and classify each page
+
+The registry is the **single source of names**: design agents copy `name` and `pageType` exactly, so pick one
+name and one type per screen here and never two for the same file.
 
 - **`name`:** the screen's name made readable, **without a "Page"
   suffix**: `SearchResultPage` / `pages/SearchResult` → "Search Result";
@@ -168,6 +185,17 @@ routes and layout-only routes (they render only an outlet).
   | shows one record | `DETAIL` |
   | shows widgets, charts or summary cards | `DASHBOARD` |
 
+- **Overlays:** the overlay's purpose + its kind, e.g. `CreateProjectDialog` → "Create Project Dialog",
+  `SchemaSheet` → "Schema Drawer"; `pageType` as above (a create / edit dialog is `FORM`).
+- **One screen = one entry.** A file that renders different views of one screen by a prop or tab is one entry
+  with the type of its main view. An overlay written inline in a page's file (a dialog declared inside
+  `projects-list.tsx`) is its own entry with the same `sourceFile` — the rule is one entry per screen, not per file.
+  A shared wrapper that renders several overlays (one drawer shell, many contents) → one entry per content, citing
+  the content file.
+- **Existing design nodes:** when the project already has Page nodes for these screens, keep their names (minus a
+  trailing " Page") so the design run reuses them; set `kind` from the code even when the name says otherwise.
+- **Leave out** overlays no screen opens (check the imports) and custom `fixed inset-0` overlays that are only
+  loaders; include custom overlays that hold a form, list or details.
 - **Same screen on several routes** (e.g. `/project/new` and
   `/project/:id/edit` rendering one form): one entry, with all paths in
   `routes`.
@@ -177,7 +205,8 @@ routes and layout-only routes (they render only an outlet).
 ## Step 3: Write `existingpages.json`
 
 Keyed `"{name}|{pageType}|{modality}"`, the key
-`generate-design-from-ui` looks pages up by:
+`generate-design-from-ui` looks pages up by (overlays add `"kind"` and `"openedFrom"`; routes have
+`"kind": "route"` — every entry has `kind`):
 
 ```json
 {
@@ -212,11 +241,14 @@ Write the file once, after all pages are classified.
 > Requires a linked project with a code graph. Without `projectUuid`,
 > skip this step; `citations` stay `[]`.
 
+Citations name the file, not a code-node id (the backend resolves `<repo>/<path>`):
+`"citations": [{"type": "code", "name": "<sourceFile>", "reference": "<repo name in the code graph>/<sourceFile>"}]`.
+
 1. Collect the unique `sourceFile` paths.
-2. One `Code_Graph_Search(uuid: PROJECT_UUID, query: "<relative-file-path>")`
-   per path; cache `sourceFile → code-node-id`.
-3. Set `"citations": [{"type": "code", "reference": "<code-node-id>"}]`, or
-   `[]` when no node is found, and write the file back.
+2. Confirm each exists in the code graph with one exact lookup per batch, e.g.
+   `Get_Code_Nodes_By_Label(uuid, label: "File", filters: {"path": {"$in": [...]}})`; a file not found keeps
+   the citation (it is still the source) and is listed in the summary.
+3. Write the file back.
 
 The design sub-agent uses these citations directly, so it does not query
 the code graph again for pages.
@@ -266,4 +298,4 @@ Then a table of every page: name, type, route(s), file.
 Full app: ~1 call per router file plus ~1 per page whose type is not
 obvious from its name; for 40 routes, ~15–40 calls. Scoped mode: the
 functional-graph reads plus ~1 call per candidate page. Step 4 adds one
-`Code_Graph_Search` per page.
+batched `Get_Code_Nodes_By_Label` lookup of the page files.

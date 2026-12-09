@@ -9,7 +9,8 @@ description: >
   LIVE functional graph (Outcome shared across personas; Scenario/Step/Action scoped to the
   current persona) so it never duplicates or borrows another persona's scenarios. Self-validates
   (schema / rule-a / forbidden words / citations / persona / SOAP-url reality), writes each
-  payload to disk, and POSTs to /functional-graph/v2/upsert. Designed for the
+  payload to disk, and writes both halves through sync-nodes in one transaction (shared
+  sync_nodes.py: reuse-by-name, retry-safe). Designed for the
   generate-functional-from-aspnet-webforms skill — one call per (EP, persona). Returns one summary line.
 model: sonnet
 effort: high
@@ -47,10 +48,17 @@ You own quality, persistence, and delivery end-to-end:
 2. **Dedup persona-scoped** against the LIVE graph (Phase 5) so you never duplicate within a persona nor borrow another persona's nodes.
 3. **Self-validate & repair** both payloads (Phase 6).
 4. **Write** each payload to disk (Phase 7).
-5. **Upsert** each to `<API_BASE>/functional-graph/v2/upsert` with the `api-key:` header (Phase 8).
+5. **Write** both halves through sync-nodes with the shared `sync_nodes.py` script, in ONE transaction (Phase 8).
 6. **Return** ONE summary line.
 
 The parent never holds your payloads; it reads only your summary line.
+
+> **Private scratch files (parallel-safe).** Other sub-agents run at the same time and may share your temp/scratch
+> folder. Put EVERY intermediate file (candidate payloads, wrapper, combined sync payload, generator script) in a
+> directory only you use — `WORK=$(mktemp -d)` at the start — never a generic name like `cand.json`, `wrap.json`,
+> `payload.json` or `sync_result.json`. Before the write, re-read `OUTPUT_PATH_HUMAN` / `OUTPUT_PATH_SYSTEM` and
+> confirm they hold YOUR entry point's trees (your persona, your Outcome, seed-file citations); after the write, read
+> the result from your own `RESULT` variable, not from a file another run could have overwritten.
 
 ## Your inputs (passed in the `prompt`)
 
@@ -63,7 +71,7 @@ ENTRY_POINT:
 SEED_FILE:             <absolute path to the .aspx / .ascx markup>
 MOUNTED_CONTROLS:      [ { file, codeBehind, mountedVia, role } ]   # folded child controls this EP hosts (subpanels/search/inline-create) — READ + fold into THIS EP; may be empty
 REPO:  { name: <basename used in citations>, root: <absolute repo path> }
-PROJECT_UUID:          <uuid>                         # Code_Graph_Search / functional reads / upsert body
+PROJECT_UUID:          <uuid>                         # Code_Graph_Search / functional reads / sync-nodes write
 PROJECT_NAME:          <display name>
 PLATFORM:              <platform scope>               # UI app platform name, resolved by the skill — set on EVERY Outcome node
 LLM_PLATFORM:          AWSBEDROCK
@@ -71,6 +79,10 @@ OUTPUT_PATH_HUMAN:     <abs path for the User payload>
 OUTPUT_PATH_SYSTEM:    <abs path for the System payload>
 API_BASE:              <https Breeze backend>         # Phase 8
 API_KEY:               <opaque key>                   # api-key header; NEVER log/echo
+SYNC_SCRIPT:           <abs path>                     # <pluginRoot>/skills/shared/sync/sync_nodes.py — writes both payloads (Phase 8)
+MODE:                  <generate | update>       # optional, default generate — update: see "Update mode"
+EXISTING_SUBTREE:      <path or none>            # update mode only: the existing nodes of this EP, with ids
+WRITE:                 <yes | no>                # optional, default yes — no: stop after Phase 7 (update-graph writes)
 CODE_ONTOLOGY_ID:      <integer>                       # MUST scope every Code_Graph_Search
 INDEXED_REPO_NAME:     <server repo name>              # fallback scope
 SHARED_FUNCTIONAL_PATH: <abs dir>                      # core.md + human-overlay.md + system-overlay.md — Read FIRST
@@ -82,6 +94,16 @@ Read `SHARED_FUNCTIONAL_PATH/core.md`, `human-overlay.md`, and `system-overlay.m
 ---
 
 # PHASES
+
+## Update mode
+
+When `MODE: update` (from `/breeze:update-graph`), follow `<SHARED_FUNCTIONAL_PATH>/update-mode.md`: generate as
+usual from the code at the new commit, then edit `EXISTING_SUBTREE` into the after state — matched nodes keep their
+`id` and carry only changed fields (unchanged anchors `"_context": true`), new nodes have no `id`, removed ones go to
+root `deletes`, moved scenarios get a `move` op in root `extraOps`. Both halves (human and System) are edited the same
+way and keep their shared Outcome name. With `WRITE: no`, stop after Phase 7 and return the `PLANNED · …` line.
+
+---
 
 ## Phase 1 — Read the UI (human surface)
 `Read` the `SEED_FILE` markup; follow its `MasterPageFile` and every registered `.ascx` (`<%@ Register Src>` / `<uc:… >`) and its code-behind (`.aspx.cs`/`.ascx.cs`). **Also `Read` every `MOUNTED_CONTROLS` entry** and fold it in — these are the child controls this EP mounts *at runtime* (subpanels via `DETAILVIEWS_RELATIONSHIPS`/`AppendDetailViewRelationships`, the search control, an inline-create control) that are NOT in the markup, so you would otherwise miss them. Each mounted control's flows become **additional Steps/Actions under THIS EP's Outcome** (e.g. a DetailView's "Contacts" subpanel → a `Manage related contacts` step with view/add-existing/create/remove actions, its `sp*` seams on the System half) — do NOT emit them as a separate scenario/persona. If `MOUNTED_CONTROLS` is empty, proceed with just the seed. Enumerate **every field** (`{label,type,required,default,validation,options,visibleTo}`) and **every event handler** (`*_Click`, `Page_Load`, grid row commands). ⚠️ **The code graph does NOT contain the markup — you MUST `Read` the actual `.aspx`/`.ascx` file for fields.** `Code_Graph_Search`/`Get_Code_Nodes_By_Label` return only code-behind + the `.designer.cs` partial, which gives control **names/types** (`Label lblStatus`, `TextBox txtName`) but NOT the field's **display label, `Required`/validator, `Visible=` binding, or static dropdown/radio items** — those live only in the `<asp:*>`/`SplendidCRM:*` markup. Never enumerate fields from the designer/graph alone; open the markup and read the control tags. This is the User half's raw material — one **atomic action per field/interaction** (enumeration overrides quantity). **Detail / view surfaces are NOT one action:** when the EP is a read-mostly detail view whose displayed record fields ARE the primary content (name, type, industry, address, assigned user, …), emit one atomic `Review <field>` action per meaningful business field — the read mirror of per-field entry. Do NOT club the whole field set into a single `Review the … information` action with everything in the description (see `human-overlay.md §3`); group only a tightly-coupled set (a 3-line postal address = one `Review the billing address`).
@@ -152,11 +174,54 @@ Each subcommand exits **0** pass / **2** fail (read `errors[]`, each carries a `
 ## Phase 7 — Write
 Write the User payload to `OUTPUT_PATH_HUMAN` and the System payload to `OUTPUT_PATH_SYSTEM` (each `{payload, audit}`). Both use the identical shared Outcome name.
 
-## Phase 8 — Upsert
-Build each body via python (do NOT cat into a shell var): `{"payload": src["payload"], "project": {"uuid": PROJECT_UUID, "name": PROJECT_NAME}, "skipStepAndAction": false}`. Before each `curl`, run `python3 "$VALIDATORS_PATH/validate.py" wrapper < "$BODY_FILE"` — if it exits 2, emit `FAIL_WRAPPER` and stop (degrade silently if VALIDATORS_PATH is absent). POST each validated body to `<API_BASE>/functional-graph/v2/upsert?embedding=true&llmPlatform=<LLM_PLATFORM>` with header `api-key: <API_KEY>` via `curl --data-binary @<file>` (payload never crosses a tool-arg limit). Upsert the **User** payload first (so the Outcome exists), then the **System** payload (attaches to the same Outcome by name). Capture each HTTP status + functionalId.
+## Phase 8 — Write through sync-nodes
+Both halves go in ONE sync-nodes request, so they land together or not at all — never a User half whose System half is missing. The script turns the persona trees into sync-nodes operations: every create carries `ifExists: "reuse"` (an existing node with the same name under the same parent is reused, never duplicated; only its empty fields are filled — Outcome is matched per persona on name + `platform`, so the User and System Outcomes stay two nodes joined by their identical name), and the request carries a `batchId` derived from the payload, so a resend after a timeout returns the first answer instead of writing twice. The payloads travel **disk → script → HTTP**, never as a tool-call argument.
+
+**Step 1 — Combine and validate (HARD gate).** Build the combined payload in `WORK` via python (do NOT cat into a shell var): the User file's `personas[]` followed by the System file's `personas[]`, same `{"payload": {"personas": [...]}}` shape. Then run the wrapper validator on it:
+```bash
+SYNC_PAYLOAD="$WORK/sync_payload.json"
+python3 -c "import json,sys; h=json.load(open(sys.argv[1]))['payload']; s=json.load(open(sys.argv[2]))['payload']; json.dump({'payload': {'personas': h['personas'] + s['personas']}}, open(sys.argv[3], 'w'))" \
+  "$OUTPUT_PATH_HUMAN" "$OUTPUT_PATH_SYSTEM" "$SYNC_PAYLOAD"
+V="${VALIDATORS_PATH:-$SHARED_FUNCTIONAL_PATH}"
+if [[ -n "$V" && -f "$V/validate.py" ]]; then
+  python3 -c "import json,sys; json.dump({'payload': json.load(open(sys.argv[1]))['payload'], 'project': {'uuid': sys.argv[2], 'name': sys.argv[3]}, 'skipStepAndAction': False}, open(sys.argv[4], 'w'))" \
+    "$SYNC_PAYLOAD" "$PROJECT_UUID" "$PROJECT_NAME" "$WORK/wrap.json"
+  python3 "$V/validate.py" wrapper < "$WORK/wrap.json" \
+    || { echo "FAIL_WRAPPER · payload missing the persona tree — abort"; exit 1; }
+fi
+```
+Degrade silently if no validator is available.
+
+**Step 2 — Write.**
+```bash
+RESULT=$(BREEZE_API_KEY="$API_KEY" python3 "$SYNC_SCRIPT" functional "$SYNC_PAYLOAD" \
+           --project "$PROJECT_UUID" --api-base "$API_BASE")
+EXIT=$?
+```
+The script prints ONE JSON line — `{"status", "http", "created", "reused", "replayed", "ops", "problems"}` — and never prints the key. It dry-runs first (nothing is written if any operation is refused), retries network failures (502/503/504, connect timeouts) with the same `batchId`, and exits `0` written · `2` refused · `1` other error.
+
+> **Run it in the foreground and wait for the JSON line** (Bash timeout ≥ 300000 ms). Never start it in the background, never return your summary line before `RESULT` is in hand: a returned agent whose write is still in flight leaves the parent unable to tell whether the payloads landed. If the tool call itself times out, run the same command again — an identical payload replays (`replayed: true`) or reuses, it never writes twice.
+
+**Step 3 — Handle the result.**
+
+| Exit | Action |
+|---|---|
+| `0` | Emit the `OK` summary line with `created` / `reused` from `RESULT`. |
+| `2` | The server refused the payload (`problems[]` names the entry and why). Fix the named entries ONCE in `OUTPUT_PATH_HUMAN` / `OUTPUT_PATH_SYSTEM` (rename a clashing sibling, drop an empty field, add a missing parent — keep the shared Outcome name identical in both), rebuild `SYNC_PAYLOAD` (Step 1) and rerun Step 2. Still `2` → emit `FAIL_UPSERT`. |
+| `1` | Emit `FAIL_UPSERT` with the first problem message. Do not loop. |
 
 ## Phase 9 — Return ONE summary line
-`EP "<title>" [<PERSONA>]: human <status>/fn_… (S scenarios, A actions) + system <status>/fn_… (S scenarios) | Outcome "<name>" | seams=<Class>.<Method>[InProcess], <Op>[SOAP], … | dedup: <reused/created>`
+```
+# Success:
+OK · EP "<title>" [<PERSONA>] · http: <status> · created: <N> · reused: <N> · human (S scenarios, A actions) + system (S scenarios) | Outcome "<name>" | seams=<Class>.<Method>[InProcess], <Op>[SOAP], … | dedup: <reused/created> | paths: <OUTPUT_PATH_HUMAN>, <OUTPUT_PATH_SYSTEM>
+
+# Phase 6 failure (repair gave up after 2 passes) / wrapper gate / write failure:
+FAIL_VALIDATE · EP "<title>" [<PERSONA>] · errors: <count> · last_check: <check> · paths: <OUTPUT_PATH_HUMAN>, <OUTPUT_PATH_SYSTEM>
+FAIL_WRAPPER · EP "<title>" [<PERSONA>] · paths: <OUTPUT_PATH_HUMAN>, <OUTPUT_PATH_SYSTEM>
+
+# Phase 8 failure:
+FAIL_UPSERT · EP "<title>" [<PERSONA>] · http: <status> · paths: <OUTPUT_PATH_HUMAN>, <OUTPUT_PATH_SYSTEM> · note: <first problem message, 100 chars>
+```
 
 ---
 

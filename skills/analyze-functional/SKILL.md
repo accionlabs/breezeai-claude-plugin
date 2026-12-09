@@ -140,22 +140,21 @@ After the user confirms the functional graph in Step 3, determine the citation s
 - `"confluence"` — Confluence page URL. `reference`: the URL. `inputText`: full page content.
 - `"figma"` — Figma URL. `reference`: the Figma URL. `inputText`: converted text content.
 - `"exDoc"` — document (PDF, uploaded doc, pasted spec). `name`: the actual file name or title of the document as provided by the user (e.g., "requirements.pdf", "Login Spec v2.docx"). Do NOT generate or summarize a name — use the original document name exactly. `inputText`: full document content.
-- `"code"` — source code or code graph. `reference`: file path. `name`: file path. `inputText`: full file content.
+- `"code"` — source code or code graph. `reference`: `<repo>/<file path>` (must start with the repo name and a slash, e.g. `billing-api/src/orders/cancel.ts` — the server refuses other forms). `name`: file path. `inputText`: full file content.
 - `"prompt"` — free-text typed by the user. `name`: generate a unique descriptive name (e.g., "Requirement: <short summary>"). `inputText`: full prompt text.
 
 **Choose one of two strategies:**
 
 **A. Same citation for all nodes** — When all nodes come from a single source (e.g., one Jira ticket, one document, one prompt):
-- Create the source once with `Create_Master_Citation` (`project_uuid`, `type`, `name`, `reference`, `input_text`) —
-  an identical source is reused, never duplicated. On older Breeze deployments the tool is
-  `Call_Create_Citation_Functional_` with the same arguments.
-- Save the returned citation `id` — pass it as `citation_ids: [<citationId>]` on every node in Step 5.
-- If neither tool is available, use Strategy B's inline `citations` on every node instead: the node tool creates
-  or reuses the citation itself.
+- Put the full citation object (with `inputText`) on the first written node of the payload (the Persona, or the
+  first node below the `_context` anchors of Step 5), and the same
+  `type` / `name` / `reference` without `inputText` on every other node. The server keys a citation by
+  type + reference + name, so every node points at ONE citation; an identical source already in the project is
+  reused, never duplicated.
 
 **B. Different citations per node** — When nodes originate from multiple distinct sources (e.g., part from a Jira ticket, part from a document, part from code):
 - Do NOT create the citations separately.
-- Instead, for each node in Step 5, pass the `citations` array directly on the create/update call. Each citation object in the array follows this schema:
+- Instead, give each node in the Step 5 payload its own `citations` array. Each citation object follows this schema:
   ```json
   {
     "type": "document | exDoc | jira | figma | confluence | code | prompt",
@@ -168,15 +167,58 @@ After the user confirms the functional graph in Step 3, determine the citation s
 
 ### Step 5: Save Functional Graph (write mode)
 
-Save all nodes using `Call_Create_Functional_Node_` MCP tool following the hierarchy order (Persona → Outcome → Scenario → Step → Action). Wait for each parent ID before creating children.
+Write the confirmed graph through **sync-nodes** with the shared script
+`<pluginRoot>/skills/shared/sync/sync_nodes.py` — one request, one transaction, no MCP create/update calls. It needs
+the Breeze API key: env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`. If neither is set, ask once:
 
-**Attach citations to every node** based on the strategy chosen in Step 4:
-- **Strategy A (same citation):** pass `citation_ids: [<citationId>]` on each `Call_Create_Functional_Node_` call.
-- **Strategy B (different citations):** pass the `citations` array on each `Call_Create_Functional_Node_` call with the appropriate citation object(s) for that node's source.
+> Saving to the functional graph uses the Breeze REST API and needs a Breeze API key. Generate one at
+> `<uiBaseUrl>/mcp/generate/key` and paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
 
-This applies to all node types — Persona, Outcome, Scenario, Step, and Action.
+Save it under `apiKey`, reply only "API key saved.", and never echo or log it.
 
-If the user chose to update existing nodes (from conflict resolution in Step 2), use `Call_Update_Functional_Node_` MCP instead for those nodes — same citation rules apply (`citation_ids` for Strategy A, `citations` array for Strategy B).
+**5a. Build the payload** — write `.breeze/analyze-functional/<slug>.json` (slug from the ticket key or requirement
+title) as one nested tree, Persona → Outcome → Scenario → Step → Action:
+
+```json
+{"payload": {"personas": [
+  {"persona": "Customer", "citations": [{"type": "jira", "name": "PROJ-123", "reference": "https://…/browse/PROJ-123", "inputText": "<full ticket>"}],
+   "outcomes": [
+    {"outcome": "Manage Orders", "description": "…", "citations": [{"type": "jira", "name": "PROJ-123", "reference": "https://…/browse/PROJ-123"}],
+     "scenarios": [
+      {"scenario": "Cancel an Order", "description": "…", "citations": [ … ],
+       "steps": [{"step": "Request Cancellation", "citations": [ … ],
+                  "actions": [{"action": "Confirm cancellation", "description": "…", "citations": [ … ]}]}]}]}]},
+  {"persona": "System", "outcomes": [ … ]}
+]}}
+```
+
+- **New node** → no `id`. The script sends it as a create with `ifExists: "reuse"`: a node with the same name under
+  the same parent (an existing Persona, Outcome, Scenario …) is reused — its empty fields are filled, nothing is
+  duplicated. So an existing persona or outcome is given by its exact graph name; the new children hang under it.
+- **Existing node the user chose to update** (Step 2 conflict resolution) → its `id` plus only the changed fields
+  (`{"id": "<scenario id>", "scenario": "Cancel an Order", "description": "<new text>", "steps": [ … ]}`); it is
+  updated in place and keeps its links and history.
+- **Existing ancestor that only anchors new children** → `{"id": "<id>", "<name field>": "<name>", "_context": true, …children}`;
+  it is not touched.
+- Citations per Step 4: the same object on every node (Strategy A) or each node's own (Strategy B).
+
+**5b. Write**
+
+```bash
+RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py functional .breeze/analyze-functional/<slug>.json \
+           --project <projectUuid> --api-base <apiBase>)
+EXIT=$?
+```
+
+Run it in the foreground (Bash timeout ≥ 300000 ms). The script dry-runs first — if any node is refused, nothing is
+written — then writes in one transaction with a `batchId` derived from the payload, retrying network failures. It
+prints one JSON line (`status`, `created`, `reused`, `refs`, `problems`) and never prints the key.
+
+| Exit | Action |
+|---|---|
+| `0` | Saved. Report `created` / `reused` to the user; `refs` maps each new node to its id. |
+| `2` | Refused — `problems[]` names the node (`index`, `label`, message). Fix it ONCE in the payload (clashing sibling name, empty required field, unknown id) and rerun. Still `2` → show the problems to the user. |
+| `1` | Network / server error after the script's retries. Rerun the same command once — an identical payload replays or reuses, it never writes twice. Still `1` → report it. |
 
 Refer to `../shared/functional-graph-rules.md` for the data model and required fields.
 

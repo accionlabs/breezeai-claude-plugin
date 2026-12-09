@@ -15,7 +15,7 @@ argument-hint: "[ui-repo-path]"
 ## Resources
 
 - For functional graph node definitions (Outcome, Scenario, Step, Action), persona rules, action naming rules, and dedup decision matrix, read [references/functional-graph-rules.md](references/functional-graph-rules.md)
-- For the design node model, payload structures and bulk upsert format, read [design-ontology.md](../generate-design-from-ui/references/design-ontology.md) and [mcp-tools.md](../generate-design-from-ui/references/mcp-tools.md)
+- For the design node model, payload structures, read [design-ontology.md](../generate-design-from-ui/references/design-ontology.md) and [mcp-tools.md](../generate-design-from-ui/references/mcp-tools.md)
 - For component reuse patterns, read [reusability.md](../generate-design-from-ui/references/reusability.md) and [component-rules.md](../generate-design-from-ui/references/component-rules.md)
 - For atomic design levels, component type decision rules and hierarchy examples, read [atomic-design-rules.md](../generate-design-from-ui/references/atomic-design-rules.md)
 
@@ -35,7 +35,7 @@ Read `designGraph.platform` from `.breeze.json` (same config as
 - If absent → set `PLATFORM_ID = ""`, `APP_SUFFIX = ""`
 
 When `APP_SUFFIX` is set:
-- Append it to every design node name before upserting
+- Append it to every design node name before writing
 - Filter `Get_Design_Nodes_By_Label` / `Design_Graph_Search` results to only
   nodes ending with `APP_SUFFIX`
 - Set `platform` on UserJourney to the target Outcome platform,
@@ -557,12 +557,14 @@ Scenario: Login with Email
 
 Reuse semantics (consistent with Step 3b LINK-before-CREATE):
 
-- **REUSE Flow** — do NOT emit the Flow or its child Pages in the
-  bulk payload; instead issue `Update_Design_Node` to append this
-  scenario's `stepIds[]` to the existing Flow
-- **REUSE Page** — do NOT emit the Page or its components; issue
-  `Update_Design_Node` to append the current step's UUID to the
-  existing page's `stepIds[]`
+- **REUSE Flow** — emit the existing Flow in the payload by its exact
+  graph name + `platform` (no `id`), carrying this scenario's
+  `stepIds[]` and NO pages. The write reuses it (`ifExists: "reuse"`)
+  and adds the journey and step links; its pages and components stay
+  as they are
+- **REUSE Page** — emit the existing Page by exact name + `platform`
+  (no `id`), carrying the current step's UUID in `stepIds[]` and NO
+  components; the write reuses it and adds the links
 - **Ties on priority** — prefer the higher-scope or
   more-referenced existing node (highest `stepIds[]` count)
 - **Never downgrade scope on reuse** — a PAGE-scoped existing
@@ -602,8 +604,8 @@ LOOP:
   4. Show progress: "[counter/totalScenarios] Scenario: <name>"
   5. Execute Steps 2-3 for this scenario (check coverage, generate nodes)
   6. Step 4: User confirmation (skip in `auto` mode)
-  7. Step 5: Bulk upsert
-  8. Step 5e: Mark scenario as processed
+  7. Step 5: Write through sync-nodes
+  8. Step 5e: Check the scenario is marked processed
   9. REPEAT from step 1
 END LOOP
 ```
@@ -731,10 +733,10 @@ Before creating a Flow, check the flow registry from Step 2b for an existing
 flow with the same `(name, modality)`. If a match is found:
 
 - Do NOT create a new Flow or its child Pages
-- LINK: issue an `Update_Design_Node` call to append the current step's UUID
-  to the existing flow's `stepIds[]`
-- In the bulk payload, omit this flow entirely (it and its pages/components
-  already exist)
+- LINK: put the existing flow in the payload by its exact graph name +
+  `platform` (no `id`), with the current step's UUID in `stepIds[]` and no
+  pages — the write reuses it and adds the journey and step links (its
+  pages/components already exist)
 - In the preview (Step 4), show the flow under "REUSE EXISTING" rather than
   "NEW"
 
@@ -747,10 +749,10 @@ Before creating a Page, check the page registry from Step 2b for an existing
 page with the same `(name, pageType, modality)`. If a match is found:
 
 - Do NOT create a new Page
-- LINK: issue an `Update_Design_Node` call to append the current step's UUID
-  to the existing page's `stepIds[]`
-- In the bulk payload, omit this page (and its components — they already
-  exist on the page)
+- LINK: put the existing page in the payload by its exact graph name +
+  `platform` (no `id`), with the current step's UUID in `stepIds[]` and no
+  components (they already exist on the page) — the write reuses it and adds
+  the flow and step links
 - In the preview (Step 4), show the page under "REUSE EXISTING" rather than
   "NEW"
 
@@ -852,62 +854,92 @@ modality assignments. Show updated preview and re-confirm.
 
 ---
 
-## Step 5: Create Design Nodes (Bulk Upsert)
+## Step 5: Write Design Nodes through sync-nodes
 
-Use `Bulk_Update_Design_Nodes` to create the entire UserJourney tree for the
-current scenario in **one call**. See [mcp-tools.md](../generate-design-from-ui/references/mcp-tools.md)
-for the full payload structure, supportingComponents array rules, and examples.
+Write the entire UserJourney tree for the current scenario in **one request** with the shared script
+`<pluginRoot>/skills/shared/sync/sync_nodes.py design` (sync-nodes, one transaction). The MCP design write tools
+(`Bulk_Update_Design_Nodes`, `Create_Design_Node`, `Update_Design_Node`) are not used. See
+[mcp-tools.md](../generate-design-from-ui/references/mcp-tools.md) and
+[design-ontology.md](../generate-design-from-ui/references/design-ontology.md) for the node fields and
+supportingComponents rules.
 
-### 5a. Build the Bulk Payload
+The script needs the Breeze API key: env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`. If neither is set, ask
+once (before the first scenario):
 
-Assemble the nested tree from the confirmed preview: UserJourney → Flows →
-Pages → Components (with `supportingComponents`) + TEMPLATEs. One UserJourney per call (one scenario).
+> Writing the design graph uses the Breeze REST API and needs a Breeze API key. Generate one at
+> `<uiBaseUrl>/mcp/generate/key` and paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
 
-Include any new TEMPLATE nodes generated in Step 3d in the payload. TEMPLATEs
-sit at the Page level with their ORGANISM `supportingComponents`. If the
-TEMPLATE already exists (reused), omit it from the payload.
+Save it under `apiKey`, reply only "API key saved.", and never echo or log it.
+
+### 5a. Build the Payload
+
+Assemble the nested tree from the confirmed preview — the same shape `generate-design-from-ui` writes — and save it
+to `.breeze/analyze-design/<scenario-slug>.json`:
+
+```json
+{"userJourneys": [
+  {"name": "Cancel an Order", "platform": "<platform>", "scenarioId": "<scenario id>", "citations": [ … ],
+   "flows": [
+    {"name": "Order Cancellation", "platform": "<platform>", "modality": "WEB", "stepIds": ["<step id>"],
+     "pages": [
+      {"name": "Order Details", "platform": "<platform>", "pageType": "DETAIL", "modality": "WEB", "stepIds": ["<step id>"],
+       "components": [
+        {"name": "Cancel Order Panel", "platform": "<platform>", "type": "ORGANISM", "actionIds": ["<action id>"],
+         "supportingComponents": ["Button", "Confirm Dialog"], "citations": [ … ]}]}]},
+    {"name": "<existing flow, reused>", "platform": "<platform>", "modality": "WEB", "stepIds": ["<step id>"]}]}]}
+```
+
+One UserJourney per file (one scenario). Include any new TEMPLATE nodes generated in Step 3d at the Page level with
+their ORGANISM `supportingComponents`.
 
 ### 5b. Payload Rules
 
-- **Nesting = hierarchy** — backend wires parent-child relationships
+- **Nesting = hierarchy** — the script turns nesting into parent links; `scenarioId` becomes the Scenario →
+  UserJourney link, `stepIds` Step → Flow/Page links, `actionIds` Action → Component links
+- **Reuse by name** — every create carries `ifExists: "reuse"`: a Flow / Page / Component that already exists with
+  the same name + `platform` is reused (linked, only its empty fields filled), never duplicated. Reused flows, pages,
+  TEMPLATEs and components are therefore listed by exact graph name + `platform` and **without `id`** — a node given
+  by `id` is sent as an update, which does not add links
+- **Same `platform` on every node** — the journey's platform (see *Resolve platform config*); reuse only matches on
+  that platform
 - **Component supportingComponents** — ORGANISM → MOLECULE/ATOM, MOLECULE → ATOM, ATOM → `[]`
-- **Reused components** — include with `designSystemRef`; backend deduplicates via upsert
+- **Reused components** — include with `designSystemRef`
 - **Multi-modality** — separate Flow entries per modality under the same UserJourney
-- **Per-node citations** — UserJourney, Page, and Component accept a `citations` array (merged with top-level). Flow does NOT support per-node citations. Cite the source artifact each node was derived from:
-  - **From Figma:** `{"type": "figma", "reference": "<figma-frame-url>"}`
-  - **From Jira:** `{"type": "jira", "reference": "<issue-key>"}`
-  - **From code:** `{"type": "code", "reference": "<code-node-id>"}` (look up via `Code_Graph_Search`)
-  - Skip if no source artifact exists for a node — do NOT block the upsert
+- **Per-node citations** — any node may carry a `citations` array. Cite the source artifact each node was derived from:
+  - **From Figma:** `{"type": "figma", "name": "<frame name>", "reference": "<figma-frame-url>"}`
+  - **From Jira:** `{"type": "jira", "name": "<issue-key>", "reference": "<issue-key>"}`
+  - **From code:** `{"type": "code", "name": "<file>", "reference": "<repo>/<file path>"}` (the reference must start
+    with the repo name and a slash; the server refuses other forms)
+  - Skip if no source artifact exists for a node — do NOT block the write
 
-### 5c. Make the Call
+### 5c. Write
 
+```bash
+RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py design .breeze/analyze-design/<scenario-slug>.json \
+           --project <projectUuid> --api-base <apiBase>)
+EXIT=$?
 ```
-Bulk_Update_Design_Nodes(
-  uuid: <projectUuid>,
-  data: <nested payload>
-)
-```
+
+Run it in the foreground (Bash timeout ≥ 300000 ms). The script dry-runs first — if any node is refused, nothing is
+written — then writes in one transaction with a `batchId` derived from the payload, retrying network failures. A
+journey that already exists for the scenario is updated in place. It prints one JSON line (`status`, `created`,
+`reused`, `refs`, `problems`) and never prints the key.
 
 ### 5d. Error Handling
 
-| Failure Point              | `confirm` mode                              | `auto` mode                                                             |
-| -------------------------- | ------------------------------------------- | ----------------------------------------------------------------------- |
-| Entire bulk call fails     | Retry once; if still fails, report to user  | Retry once; if still fails, log error and skip scenario (continue loop) |
-| Partial failure (returned) | Log failed nodes, report to user for review | Log failed nodes, continue to next scenario                             |
+| Exit | `confirm` mode | `auto` mode |
+| ---- | -------------- | ----------- |
+| `0` | Record `created` / `reused` for Step 7 | Same |
+| `2` (refused — `problems[]` names the node: `index`, `label`, message) | Fix that node ONCE (missing `platform` / `type` / `modality`, lowercase enum, unknown step or action id) and rerun; still `2` → report to user | Fix once and rerun; still `2` → log error and skip scenario (continue loop) |
+| `1` (network / server error after the script's retries) | Rerun the same command once (an identical payload replays, never writes twice); still `1` → report to user | Rerun once; still `1` → log error and skip scenario |
 
 In `auto` mode, collect all errors in a `failedScenarios` list
 and report them at the end in Step 7.
 
-### 5e. Mark Scenario as Processed
+### 5e. Scenario Marked as Processed
 
-```
-Call_Update_Functional_Node_(
-  uuid: <projectUuid>,
-  label: "Scenario",
-  id: <scenario UUID>,
-  data: { "isDesignGenerated": true }
-)
-```
+Nothing to call: linking the UserJourney to its Scenario sets `isDesignGenerated: true` on the Scenario. Check it
+with `Get_scenarios_by_uuid` if in doubt.
 
 ---
 

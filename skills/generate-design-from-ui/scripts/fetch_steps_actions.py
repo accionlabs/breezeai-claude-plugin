@@ -104,12 +104,14 @@ def parse_scenario_tree(raw: dict) -> list:
     """Parse the raw scenario tree into the stepsActions format."""
     steps_actions = []
 
-    for order, step_node in enumerate(raw.get("children", []), start=1):
+    # The Scenario withChildren response nests the steps under childrenTree.children (older backends: children).
+    steps = (raw.get("childrenTree") or {}).get("children") or raw.get("children") or []
+    for order, step_node in enumerate(steps, start=1):
         step_id = step_node.get("id", "")
         step_name = step_node.get("step", step_node.get("name", ""))
 
         actions = []
-        for action_node in step_node.get("children", []):
+        for action_node in step_node.get("children") or (step_node.get("childrenTree") or {}).get("children") or []:
             action_id = action_node.get("id", "")
             action_name = action_node.get("action", action_node.get("name", ""))
             actions.append({

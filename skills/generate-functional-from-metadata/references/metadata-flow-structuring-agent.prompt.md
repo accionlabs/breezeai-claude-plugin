@@ -4,7 +4,7 @@ The skill renders this file (substitutes `{{...}}`) and passes the result as the
 argument when invoking `subagent_type: "breeze:metadata-flow-structuring-agent"`, ONCE per application.
 
 The agent's full methodology — phases, mapping, field-coverage gate, schema, self-validate,
-write-to-disk, dual upsert — lives in `agents/metadata-flow-structuring-agent.md`. This template only
+write-to-disk, sync-nodes write of both halves — lives in `agents/metadata-flow-structuring-agent.md`. This template only
 carries per-call variable inputs. `PERSONA_HUMAN` / `PERSONA_SYSTEM` are resolved by discovery;
 the agent uses them verbatim. If `PERSONA_HUMAN` is `null`, only the System half is built.
 
@@ -26,9 +26,8 @@ PROJECT_UUID:          {{project_uuid}}
 PROJECT_NAME:          {{project_name}}
 LLM_PLATFORM:          {{llm_platform}}
 API_BASE:              {{api_base}}
-API_KEY_FILE:          {{api_key_file}}   # path to JSON holding `apiKey` — read it at POST time; never inline the literal
-HUMAN_UPSERT_PATH:     {{human_upsert_path}}
-SYSTEM_UPSERT_PATH:    {{system_upsert_path}}
+API_KEY_FILE:          {{api_key_file}}   # path to JSON holding `apiKey` — read it at write time; never inline the literal
+SYNC_SCRIPT:           {{sync_script}}    # <pluginRoot>/skills/shared/sync/sync_nodes.py — writes each half (Phase 8)
 OUTPUT_PATH_HUMAN:     {{output_path_human}}
 OUTPUT_PATH_SYSTEM:    {{output_path_system}}
 VALIDATORS_PATH:       {{validators_path}}
@@ -39,5 +38,5 @@ RULES_PATH:            {{rules_path}}
 
 Begin Phase 1. Read the recipe + targets, enumerate 100% of declared fields (Phase 2), build the
 two linked subtrees (Phase 3), self-validate both incl. field-coverage==1.0 (Phase 6), write to
-the two OUTPUT_PATHs (Phase 7), POST both upserts with the `api-key:` header (Phase 8), and return
+the two OUTPUT_PATHs (Phase 7), write both halves through sync-nodes with `SYNC_SCRIPT`, System first (Phase 8), and return
 ONLY the `OK · …` / `FAIL_…` summary line per the agent's Return spec.

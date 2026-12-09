@@ -214,8 +214,8 @@ A single `MAPL` yields BOTH halves of the functional graph, joined by the **app 
   processing, each with a required description + `apis[]`.
 
 **Link rule:** both subtrees use the **same Outcome name** (derived from `MAPLD01` /
-business capability). The upsert merges by name, so the human "what" and the System
-"how" attach to one Outcome. Use the agent's own persona-scoped dedup read-back (live graph) to reuse existing
+business capability). The sync-nodes write reuses an existing node by name (`ifExists: "reuse"`), so the
+human "what" and the System "how" land on the same Outcome name. Use the agent's own persona-scoped dedup read-back (live graph) to reuse existing
 Outcomes/Scenarios — never create a second Outcome that means the same thing.
 
 ---

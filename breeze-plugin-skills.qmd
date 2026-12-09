@@ -45,7 +45,7 @@ breeze-plugin/
 | `.claude-plugin/plugin.json` | Name, version, description, author |
 | `.mcp.json` | breeze-mcp server command + env config |
 | `skills/*/SKILL.md` | Frontmatter (name, description, triggers) + full instruction prompt |
-| `skills/shared/functional-graph-rules.md` | Shared Persona/Outcome/Scenario/Step/Action rules (referenced by analyze-functional, update-functional-from-diff, validate-functional-graph and the generate-functional-* skills) |
+| `skills/shared/functional-graph-rules.md` | Shared Persona/Outcome/Scenario/Step/Action rules (referenced by analyze-functional, update-graph, validate-functional-graph and the generate-functional-* skills) |
 | `skills/code-graph-to-functional/generate.py` | Three-pass LangGraph pipeline for code-to-functional generation |
 
 ---

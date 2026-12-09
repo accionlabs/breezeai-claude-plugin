@@ -200,21 +200,21 @@ The input context can be:
 
 ### Data Model
 
-#### Create/Update via `Call_Create_Functional_Node_` / `Call_Update_Functional_Node_`
+#### Write via sync-nodes (`sync_nodes.py functional`)
 
-**Required params:** `uuid` (project UUID), `label` (node type)
+Write mode saves one nested payload through `<pluginRoot>/skills/shared/sync/sync_nodes.py functional` (sync-nodes,
+one transaction). The MCP create/update tools are not used. Parents are given by nesting, not by id fields.
 
-**`label`** must be one of: `Persona`, `Outcome`, `Scenario`, `Step`, `Action`
+**Payload node fields by level:**
+- **Persona**: `{ persona: <string>, outcomes: [...] }`
+- **Outcome**: `{ outcome: <string>, description: <string>, scenarios: [...] }`
+- **Scenario**: `{ scenario: <string>, description: <string>, steps: [...] }`
+- **Step**: `{ step: <string>, actions: [...] }`
+- **Action**: `{ action: <string>, description: <string or null> }`
 
-**`data` object by label:**
-- **Persona**: `{ persona: <string> }`
-- **Outcome**: `{ outcome: <string>, description: <string>, personaId: <id> }`
-- **Scenario**: `{ scenario: <string>, description: <string>, outcomeId: <id> }`
-- **Step**: `{ step: <string>, scenarioId: <id> }`
-- **Action**: `{ action: <string>, description: <string or null>, stepId: <id> }`
-
-**Creation order:** Persona → Outcome → Scenario → Step → Action
-(wait for each parent ID before creating children)
+Every node may carry `citations: [...]`. A node without `id` is created (an existing node with the same name under
+the same parent is reused); a node with `id` is updated in place with the fields given; `id` + `"_context": true`
+only anchors its children.
 
 ---
 

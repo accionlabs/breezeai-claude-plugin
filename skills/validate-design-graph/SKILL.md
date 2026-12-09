@@ -379,35 +379,71 @@ Based on the findings, provide a prioritized action list:
 Ask the user:
 > "Would you like me to fix any of these issues?"
 
-If yes, for each fix type:
+If yes, write the fixes through **sync-nodes** with the shared script — not the MCP design write tools
+(`Update_Design_Node`, `Delete_Design_Node`, `Bulk_Update_Design_Nodes`). Collect one confirmed batch of fixes as
+ready ops in `.breeze/validate-design/fixes-<n>.json` and send it in one transaction:
+
+```json
+{"nodes": [
+  {"op": "update", "label": "Page", "ref": "<page id>", "set": {"pageType": "FORM", "description": "…"}},
+  {"op": "delete", "label": "Flow", "ref": "<empty flow id>"},
+  {"op": "create", "label": "Page", "ref": "p1", "ifExists": "reuse",
+   "set": {"name": "<exact existing page name>", "platform": "<its platform>"},
+   "links": [{"label": "Flow", "refs": ["<flow id>"]}, {"label": "Step", "refs": ["<step id>"]}]},
+  {"op": "move", "label": "Component", "ref": "<component id>",
+   "links": [{"label": "Page", "refs": ["<surviving page id>"]}], "unlink": [{"label": "Page", "refs": ["<duplicate page id>"]}]}
+]}
+```
+
+```bash
+RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops .breeze/validate-design/fixes-<n>.json \
+           --project <projectUuid> --api-base <apiBase>)
+EXIT=$?
+```
+
+- `update` — changes the given keys of an existing node (its id as `ref`). It does **not** add or remove links.
+- `create` + `ifExists: "reuse"` — **adds links to an existing node**: name the node by its exact name + `platform`
+  (Flow / Page / Component) with a link to one of its current parents, plus the new links; it resolves to the
+  existing node, the links are merged in, and only its empty fields are filled. Without a match it creates the node.
+- `move` — re-parents: `links` to the new parent, `unlink` from the old one (both required).
+- `delete` — removes the node (design deletes prune children only when no other parent references them).
+
+The script needs the Breeze API key (env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`; if neither, ask once and
+point at `<uiBaseUrl>/mcp/generate/key`; never echo it). Run it in the foreground (Bash timeout ≥ 300000 ms). It
+dry-runs first — a refused op means nothing in the batch is written; `problems[]` names it (`index`, `label`,
+message). Exit `0` written · `2` refused (fix the named op once and rerun) · `1` network/server error (rerun the same
+command once; an identical batch replays, never writes twice). Report `created` / `reused` / ops per batch.
+
+For each fix type:
 
 **Structural (P0):**
-- **Empty hierarchy:** Ask whether to populate children or remove the
-  empty node via `Delete_Design_Node`
-- **Missing scenarioId:** Search functional graph for matching scenario
-  by name, then `Update_Design_Node` to set the link
-- **Invalid/lowercase enums:** Fix via `Update_Design_Node` with correct
-  uppercase value
-- **Missing templates:** Generate appropriate TEMPLATE component and
-  upsert via `Bulk_Update_Design_Nodes`
-- **Dangling parent refs:** Remove the dangling ID from the array via
-  `Update_Design_Node`, or ask if the referenced parent should be created
-- **Broken chains:** Trace the break point, fix the missing link via
-  `Update_Design_Node` to add the parent ID
+- **Empty hierarchy:** Ask whether to populate children (a `create` under the node, or a `design` payload via
+  `sync_nodes.py design`) or remove the empty node (`delete`)
+- **Missing scenarioId:** Search functional graph for matching scenario by name, then link it from the Scenario side:
+  `create` Scenario with `ifExists: "reuse"`, `set` = its exact `scenario` name and `description`, `links` =
+  `[{"label": "Outcome", "refs": ["<its outcome id>"]}, {"label": "UserJourney", "refs": ["<journey id>"]}]`
+  (it resolves to the existing scenario; the link sets `scenarioId` and `isDesignGenerated`)
+- **Invalid/lowercase enums:** `update` with the correct uppercase value
+- **Missing templates:** Generate the TEMPLATE component and `create` it with
+  `links: [{"label": "Page", "refs": ["<page id>"]}]`
+- **Dangling parent refs:** `update` the node with the dangling ID removed from the array, or ask if the
+  referenced parent should be created
+- **Broken chains:** Trace the break point and add the missing link with a reuse `create` of the child naming
+  its parent
 
 **Linkage (P1):**
-- **Orphan nodes:** Ask whether to link to an existing parent or remove
-- **Duplicate linkage:** Deduplicate the parent ID array via
-  `Update_Design_Node` (remove repeated entries)
+- **Orphan nodes:** Ask whether to link to an existing parent (reuse `create` with the parent link) or remove
+  (`delete`)
+- **Duplicate linkage:** `update` the node with the repeated entries removed from the parent ID array
 
 **Naming (P1):**
 - **Duplicates:** Ask whether to merge (keep one, reassign edges) or
-  differentiate names
+  differentiate names (`update` `name`)
 - **Near-duplicates:** Present each pair with similarity score. For each,
   ask: merge to canonical name (keep one, delete other, reassign edges),
-  or mark as intentionally distinct. For merges, use `Update_Design_Node`
-  to reassign child edges to the surviving node, then `Delete_Design_Node`
-  on the duplicate
+  or mark as intentionally distinct. For merges, `move` each child of the
+  duplicate to the surviving node, then `delete` the duplicate — in the same
+  batch, so the merge lands whole or not at all
 
 **Component rules (P1):**
 - **Missing descriptions:** Generate meaningful descriptions based on
@@ -415,21 +451,22 @@ If yes, for each fix type:
   Components, derive from the action name and component type. For Pages,
   derive from child components and pageType. For Flows, derive from
   the page sequence and modality. For UserJourneys, derive from the
-  linked scenario. Batch update via `Update_Design_Node`
+  linked scenario. Batch them as `update` ops (`set: {"description": …}`)
 - **supportingComponents violations:** Read component source to fill
-  missing references, then `Update_Design_Node`
-- **actionIds on Pages:** Move actionIds to the correct Component nodes,
-  clear from Page via `Update_Design_Node`
+  missing references, then `update`
+- **actionIds on Pages:** Link the actions to the correct Component nodes
+  (reuse `create` of the component with its page link + `{"label": "Action", "refs": [...]}`),
+  and clear them from the Page with `update` (`set: {"actionIds": []}`)
 
 **Functional linkage (P1, with --functional):**
-- **Dangling stepIds/actionIds:** Remove invalid IDs from the array or
-  search functional graph for the correct ID
-- **Unmapped steps:** Add the stepId to the appropriate Flow/Page via
-  `Update_Design_Node`
-- **Unmapped actions:** Add the actionId to the appropriate Component
-  via `Update_Design_Node`
-- **Step-action consistency:** Move the Component to the correct Page,
-  or fix the Flow's stepIds to include the missing step
+- **Dangling stepIds/actionIds:** `update` the node with invalid IDs removed from the array, or search the
+  functional graph for the correct ID and link it (reuse `create` with a `Step` / `Action` link)
+- **Unmapped steps:** Add the step to the appropriate Flow/Page — reuse `create` naming the node, one of its
+  parents, and `{"label": "Step", "refs": ["<step id>"]}`
+- **Unmapped actions:** Add the action to the appropriate Component — reuse `create` naming the component, its
+  page, and `{"label": "Action", "refs": ["<action id>"]}`
+- **Step-action consistency:** `move` the Component to the correct Page,
+  or add the missing step to the Flow (reuse `create` with the `Step` link)
 
 Always confirm each batch of changes with the user before executing.
 

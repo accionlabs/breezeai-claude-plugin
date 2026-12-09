@@ -215,8 +215,8 @@ A comprehensive table showing features × personas (✅/❌), similar to:
 
 ## Step 6: Compare with existing graph personas
 
-This skill is **analysis-only** — it does NOT write personas to the
-graph. Graph writes are the responsibility of downstream skills
+This skill is **analysis-only** by default — it does NOT write personas to the
+graph unless the user asks (see the end of this step). Graph writes are normally the responsibility of downstream skills
 (e.g., `/breeze:generate-functional-from-ui`) that consume this
 skill's output as input.
 
@@ -234,20 +234,46 @@ skill's output as input.
    - Which existing personas have no code evidence (possible stale data)
 
 **If the user explicitly asks to create/update personas in the graph**,
-then proceed with graph writes:
+then write them through sync-nodes (`POST /graph-sync/<projectUuid>/sync-nodes`) with the shared script
+`<pluginRoot>/skills/shared/sync/sync_nodes.py` — one request, one transaction, for all confirmed personas. Do not
+use `Call_Create_Functional_Node_` / `Call_Update_Functional_Node_`.
 
-1. For each confirmed new persona, call `Call_Create_Functional_Node_` with:
+1. **API key.** The script needs `apiKey` from `.breeze.json` (or env `BREEZE_API_KEY`). If absent, prompt once:
+   > Writing personas uses the Breeze REST API. It needs a Breeze API key. Generate one at
+   > `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
+
+   Save under `apiKey`; reply only "API key saved." **Never echo or log it.**
+2. Write a persona-only payload to `.breeze/personas/sync.json` — one entry per confirmed persona, no outcomes:
+   ```json
+   {"payload": {"personas": [
+     {"persona": "<new persona name>", "description": "<gate + feature scope, from the matrix>",
+      "citations": [{"type": "code", "name": "Persona detection from frontend UI",
+                     "reference": "<repo>/<main route file analyzed>"}]},
+     {"id": "<existing persona id from Get_all_personas>", "persona": "<new name>", "description": "<updated description>"}
+   ]}}
    ```
-   label: "Persona"
-   data: { persona: "<persona name>" }
-   uuid: <projectUuid>
+   - An entry **without** `id` is a create with `ifExists: "reuse"`: a persona with the same name already in the
+     graph is reused (only its empty fields are filled), never duplicated.
+   - An entry **with** `id` updates that persona in place (its fields = the ones given). Use it only for a persona the
+     user confirmed to rename or re-describe.
+   - The citation (type `code`, name, `reference` = the main route file(s) analyzed) is attached to each node by the
+     script. Put the analysis summary in `description`.
+3. Write (foreground, Bash timeout ≥ 300000 ms):
+   ```bash
+   RESULT=$(python3 "<pluginRoot>/skills/shared/sync/sync_nodes.py" functional .breeze/personas/sync.json \
+              --project "<projectUuid>" --api-base "<apiBase>")
+   EXIT=$?
    ```
-2. Prepare a citation for the analysis:
-   - type: `"code"`
-   - name: `"Persona detection from frontend UI"`
-   - reference: path to the main route file(s) analyzed
-   - inputText: summary of the detection analysis
-3. Attach the citation to each created persona node
+   It dry-runs first (nothing is written if any entry is refused), retries network failures with the same
+   `batchId` (a resend replays, never writes twice) and prints ONE JSON line
+   (`status`, `created`, `reused`, `refs`, `problems`).
+4. Handle the exit code:
+
+   | Exit | Action |
+   |---|---|
+   | `0` | Report `Personas written: <created> created · <reused> reused`. |
+   | `2` | Refused — `problems[]` names the entry (`index`, message). Fix that entry ONCE (empty name, unknown `id`) and rerun. Still `2` → show the problems and stop. |
+   | `1` | Show the first problem message and stop. A rerun of the same file is safe. |
 
 Otherwise, end with the analysis output. Other skills (like
 `/breeze:generate-functional-from-ui`) will use the persona matrix

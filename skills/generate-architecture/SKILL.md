@@ -13,6 +13,7 @@ description: >
   the existing graph, commits in layer order, and verifies. Use when: generate architecture,
   generate architecture ontology, build the architecture graph, map this repo to the 8
   layers, ingest an architecture spec / Confluence page, derive topology from Terraform,
+  derive database schema from ORM models / migrations / graph labels,
   load the database schema into the architecture graph, document the system topology.
 argument-hint: "[repo-path | doc-path | confluence-url] [--project <name|uuid>] [--iac <path>] [--sql <path>] [--doc-only] [--no-schema]"
 ---
@@ -109,8 +110,8 @@ Read the reference for a pass **before** running it — they carry the failure m
 1. Resolve `projectUuid` (see **## Project**). Cache it.
 2. Resolve URLs from `breeze.config.json`, overridable via `.breeze.json` (`apiBase`, `uiBaseUrl`).
 3. `Call_Get_Project_Details_(uuid)` once; cache `name`, `projectId`.
-4. **API key — needed only for the schema pass.** The 8-layer nodes are written via MCP (session-authenticated). The **DataLake schema pass is REST** and needs `apiKey` from `.breeze.json`. Resolve it **lazily**: only when Phase 5 will actually run. If absent, prompt once:
-   > Schema ingest uses the bulk REST endpoint (the only path that builds foreign-key edges). It needs a Breeze API key. Generate one at `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
+4. **API key — needed for the commit.** The 8-layer nodes are written through sync-nodes (REST) and the **DataLake schema pass is REST** too; both need `apiKey` from `.breeze.json` (or env `BREEZE_API_KEY`). Resolve it before Phase 8. If absent, prompt once:
+   > Writing the architecture graph uses the Breeze REST API. It needs a Breeze API key. Generate one at `<uiBaseUrl>/mcp/generate/key`, then paste it here. I'll save it to `.breeze.json` (make sure that's gitignored).
 
    Save under `apiKey`; reply only "API key saved." **Never echo or log it.**
 
@@ -135,6 +136,20 @@ Read `references/source-discovery.md` first.
 
 > Large sources: extract incrementally and checkpoint. Your context should hold the
 > **inventory**, not the raw source text.
+
+### Several repos → one inventory sub-agent per repo
+
+For a multi-repo estate (more than ~2 repos, or any repo too big to read in one context), fan Phases 1, 3 and 4 out:
+one sub-agent per repo, all in parallel, each writing `.breeze/architecture/inv_<repo>.json`
+(`{repo, nodes[], links[], emptyLayers{}, notes}` — every node with layer, name, description, key fields,
+technologies, evidence `file:line`, and that repo's `code_ontology_id`) and returning one line. Give each one a single
+sentence on what every other repo is, so it can name cross-repo references ("calls the Backend API", "publishes to
+queue X") consistently. The parent (or one merge sub-agent) then runs Phase 3 across the files: the same component
+seen from several repos becomes ONE node — a service described by its code AND by the IaC/Helm that deploys it, a
+queue named by producer, consumer and Terraform, a database used by several services. Prefer the deployed name from
+IaC, keep the richest description, union technologies, keep the `code_ontology_id` of the implementing repo, and list
+conflicts as divergences for Phase 7. Everything after that (Phases 5–9) runs once, and Phase 8 is still ONE
+sync-nodes write for the whole estate.
 
 ## Phase 2 — Read existing state (parallel)
 
@@ -178,14 +193,41 @@ Read `references/architecture-ontology.md`. Assign each row to **exactly one** l
   `Services`; name them in the topic `description` (there are no producer/consumer fields). A database-backed polling
   queue still counts as EventQueue. EventTopic fields and rules: `architecture-ontology.md` → *The topic layer beneath EventQueue*.
 - **One DataLake per PHYSICAL database** — a second connection string means a second node.
-- **`DataLake.type`** (`Relational` | `Elastic` | `Non-Relational`) is **required and immutable after create**.
+- **`DataLake.type`** — always set it; it decides which schema can hang under the lake:
+
+  | type | Use for | Schema children |
+  |---|---|---|
+  | `Relational` | PostgreSQL (incl. pgvector), MySQL, SQL Server, Oracle, SQLite | DDLTable / DDLView / DDLProcedure / DDLSequence |
+  | `Elastic` | Elasticsearch, OpenSearch | ESIndex |
+  | `Non-Relational` | **document / wide-column** stores: MongoDB, DynamoDB, Cosmos DB, Cassandra, Firestore | NoSQLCollection |
+  | `Graph` | Neo4j, Neptune, ArangoDB, JanusGraph, Memgraph | GraphNodeType / GraphEdgeType / GraphIndex |
+  | `Key-Value` | Redis, Memcached, a file/PVC key-value store | none (schemaless) |
+  | `Object Store` | S3, Azure Blob, GCS, MinIO | none (schemaless) |
+
+  "Non-Relational" is NOT a catch-all — a graph DB is `Graph`, S3 is `Object Store`, Redis is `Key-Value`. The type can
+  be corrected (sync-nodes `update`) while the lake has no schema children; once it holds children it is fixed.
 - **Numeric fields are numbers** — `level`, `node_count`, `cpu_cores_total`, `storage_pb`. A descriptive string is rejected.
 - **Every node needs a `citation`.** No citation → do not commit.
 - **Fits no layer?** Do not force it, do not invent a layer — flag it in the gate.
 
-## Phase 5 — DataLake schema pass (when `.sql` / ES mappings exist)
+## Phase 5 — DataLake schema pass (every DataLake that has a schema)
 
-Skip if `--no-schema`, or if no schema sources were detected. **Read `references/db-schema-ingestion.md` before running this.**
+A lake whose type holds a schema (`Relational`, `Elastic`, `Non-Relational`, `Graph`) is **not done until its schema
+is in the graph**. Find the schema wherever it is declared — DDL files are only one source:
+
+| Store type | Where the schema is declared | How it gets into the graph |
+|---|---|---|
+| Relational | `.sql` DDL / migrations in SQL | bulk ingest as-is (below) |
+| Relational | **ORM models** — TypeORM/Sequelize/Prisma entities, JPA `@Entity`, EF Core `DbContext`, SQLAlchemy/Django models; **migration code** — Alembic, TypeORM/Knex/Flyway/Liquibase migrations | translate into **bare DDL** (one `CREATE TABLE` per table with columns, types, nullability, PK, FK `REFERENCES`, `CREATE INDEX` / unique constraints), write `.breeze/architecture/ddl/<lake-slug>.sql`, then the same bulk ingest. Cite the entity/migration files. When migrations and models disagree, migrations win (they are what ran). |
+| Elastic | index mappings / templates (JSON, code) | §5.3 of the reference |
+| Graph | label and relationship-type constants, OGM/entity classes, `MERGE`/`CREATE` Cypher, `CREATE INDEX` / `CREATE CONSTRAINT` statements | `GraphNodeType` per label (`name`, `properties: [{name, type, required}]`, `description`), `GraphEdgeType` per relationship type (`name`, `from`, `to` = label names, `properties`), `GraphIndex` per index/constraint (`name`, `kind` = range / unique / composite / fulltext / vector / existence, `definition`) — all as **sync-nodes ops linked to the DataLake** (`links: [{label: "DataLake", refs: [<lake id>]}]`), one `sync_nodes.py ops` write per lake. One edge type per (name, from, to). |
+| Non-Relational | schema classes (Mongoose, Pydantic/ODM models, DynamoDB table defs) | NoSQLCollection + NoSQLField via the REST endpoints in the reference |
+| Key-Value / Object Store | — | none: the backend refuses schema children under them |
+
+A lake with no declared schema anywhere (no DDL, no models, no migrations, no Cypher) is reported as such in Phase 9 —
+never silently left empty.
+
+Skip only with `--no-schema`. **Read `references/db-schema-ingestion.md` before running the relational / Elastic paths.**
 
 The essentials, in order:
 
@@ -238,32 +280,39 @@ Render the full proposal **in the message** and wait. Do not commit first. Show:
 
 Loop until confirmed. Apply edits to the inventory.
 
-## Phase 8 — Commit in layer order
+## Phase 8 — Commit through sync-nodes (one transaction)
 
-1. Ensure the `Architectural` root exists; capture `architecturalId`.
-2. Commit in data-flow order so levels land consistently:
-   **UserExperience → ApiGateway → Services → Agents → EventQueue → DataLake → ObservabilityMonitoring → Infrastructure.**
-3. `create` → `Create_Architecture_Node`; `update` → `Update_Architecture_Node` with the matched `id`
-   (send only changed keys; **omit `type` on DataLake — immutable**).
-4. **EventTopics right after their EventQueue** — the queue's `id` must exist first:
-   `Create_Architecture_Node(label="EventTopic", data={name, kind, …}, event_queue_id=<EventQueue id>)`.
-   Create dead-letter topics before the main topics whose `deadLetter` names them. On update, never send `queueId`
-   (a topic cannot change queue), and send `payload` / `headers` / `routesTo` / `options` as the full list — each
-   replaces the stored value.
-5. **Then run the Phase-5 schema ingest** against the committed `dataLakeId`(s).
+All layer nodes are written in **one** sync-nodes request with the shared script, not one MCP call per node. It
+needs the Breeze API key (same as the schema ingest; see Bootstrap).
 
-### ⚠ LABEL PARAMETER
+1. Write `.breeze/architecture/ops.json` — `{"nodes": [ ... ]}`, one operation per inventory row, in data-flow order
+   **UserExperience → ApiGateway → Services → Agents → EventQueue → EventTopic → DataLake → ObservabilityMonitoring →
+   Infrastructure**:
+   - `create` → `{"op": "create", "label": "<bare layer name>", "ref": "<row key>", "set": {name, description, …}}`.
+     No parent link: the backend links every layer node to the project's `Architectural` root itself (and creates
+     the root if it is missing). The script adds `ifExists: "reuse"`, so a node already in the graph with the same
+     name is reused, never duplicated.
+   - `update` → `{"op": "update", "label": "<layer>", "ref": "<existing id>", "set": {changed keys only}}`
+     (**omit `type` on DataLake — immutable**).
+   - **EventTopic** → `create` with `"links": [{"label": "EventQueue", "refs": ["<queue row ref or existing id>"]}]`.
+     The queue can be created in the same request. Put dead-letter topics before the main topics whose `deadLetter`
+     names them. On update never send `queueId` (a topic cannot change queue); send `payload` / `headers` /
+     `routesTo` / `options` as the full list — each replaces the stored value.
+   - Object values on layer nodes are sent as JSON strings by the script; lists of strings (`protocols`, `technologies`) stay lists.
+     **EventTopic is the exception:** write `payload` / `headers` / `routesTo` as real arrays of objects and `options` as a
+     real object — the server rejects strings (`options must be an object`, `each payload entry needs a name`), and the
+     script passes EventTopic values through unchanged.
+2. Write:
+   ```bash
+   BREEZE_API_KEY="$KEY" python3 "<pluginRoot>/skills/shared/sync/sync_nodes.py" ops .breeze/architecture/ops.json \
+     --project "<uuid>" --api-base "<apiBase>"
+   ```
+   It dry-runs first — if any row is refused, **nothing** is written and `problems[]` names the row (`index`,
+   `label`, message): fix those rows and rerun. On success it prints `refs` (row ref → node id); store each id on
+   its inventory row (`committed: true`). A rerun is safe: an identical request replays, a changed one reuses.
+3. **Then run the Phase-5 schema ingest** against the committed DataLake id(s) (`refs[<datalake row>]`).
 
-`label` **must be the bare layer name**. The tool schema misleadingly lists `…Label`-suffixed
-values; those return a generic **400**.
-
-```
-✓ label: "Services"        → success
-✗ label: "ServicesLabel"   → 400 Bad Request
-```
-
-After each commit, mark the row `committed: true` with the returned `id` — a mid-run stop then
-resumes cleanly.
+`label` **must be the bare layer name** (`"Services"`, not `"ServicesLabel"`).
 
 ## Phase 9 — Verify & report
 
@@ -295,8 +344,8 @@ resumes cleanly.
 
 ## Idempotency & re-runs
 
-Safe to re-run: Phase 6 routes existing nodes to `Update`; `stream-ingest` and the schema
-endpoints merge by name. The inventory checkpoint lets you resume (skip `committed: true`) or
+Safe to re-run: Phase 6 routes existing nodes to `Update`, and every create carries `ifExists: "reuse"` so a node
+that already exists by name is reused; `stream-ingest` and the schema endpoints merge by name. The inventory checkpoint lets you resume (skip `committed: true`) or
 diff a new source against a prior pass.
 
 ## When NOT to use

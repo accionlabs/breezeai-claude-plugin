@@ -191,8 +191,9 @@ A message broker — one node per broker (Amazon SQS, a Kafka cluster, RabbitMQ,
 Rows read back with `topicCount` (number of EventTopics under it).
 
 #### 6a. EventTopic
-One topic / queue / exchange / stream inside an EventQueue. Created with
-`Create_Architecture_Node(label="EventTopic", data={...}, event_queue_id="eq-001")`; listed with
+One topic / queue / exchange / stream inside an EventQueue. Created with a sync-nodes `create` op
+(`{"op": "create", "label": "EventTopic", "ref": "…", "set": {...}, "links": [{"label": "EventQueue", "refs": ["eq-001"]}]}`,
+written by `sync_nodes.py ops`); listed with
 `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id="eq-001")`. It does not take the common
 layer fields (`level`, `category`, `technologies`, …). `name` and `kind` are required; the name is unique within
 its EventQueue.
@@ -338,8 +339,7 @@ Cloud infrastructure and deployment.
 | list one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>)` |
 | Setup project/workspace | `Breeze_Workspace_Setup` |
 | Get project details | `Call_Get_Project_Details_` |
-| Update architectural graph | `Update_Architecture_Node` |
-| Create architectural graph | `Create_Architecture_Node` |
+| Create / update architectural nodes (write mode) | `sync_nodes.py ops` — sync-nodes `create` (reuse by name) / `update` ops in one request; not the MCP create/update tools |
 
 ---
 
