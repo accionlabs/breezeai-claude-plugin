@@ -194,6 +194,11 @@ personas with these registries, the org's working copy as the UI repo, framework
 [references/salesforce-design.md](references/salesforce-design.md) passed to every design sub-agent.
 `/breeze:validate-design-graph` afterwards.
 
+Pilot one outcome first. Tell the design sub-agents not to write the registries (they run in parallel):
+they report `newPages` / `newComponents`, and you add them to `sf_design_registry.py`'s mapping (or the
+registry files) before the next wave. Run waves of ≤ 6 outcomes that do not share pages. Design only the
+human personas' outcomes (System / External System have no screens).
+
 ### S8 — Report
 
 `.breeze/report.md`: per org the personas, outcomes, scenario / action counts, joins, architecture

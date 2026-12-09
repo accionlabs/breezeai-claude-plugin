@@ -126,10 +126,17 @@ def build(inv):
         if (not custom and not fp.get("flows")) or fp.get("type") == "UtilityBar":
             continue
         ptype = "DETAIL" if fp.get("type") == "RecordPage" else "DASHBOARD"
+        extra = []
+        if fp.get("type") == "RecordPage":
+            extra = [reg.comp("ORGANISM", "Record Highlights Panel", "Standard record header (force:highlightsPanel): key "
+                              "fields and the quick-action buttons that launch screen Flows.",
+                              ref="force:highlightsPanel", children=["Lightning Button", "Lightning Formatted Text"],
+                              scope="GLOBAL")]
+            base_atom(reg, "lightning-button"); base_atom(reg, "lightning-formatted-text")
         nm = re.sub(r"\s+Page$", "", fp.get("label") or title(fp["name"])) or title(fp["name"])
         reg.page(nm, ptype, "route", fp["path"], app=(fp.get("apps") or [None])[0],
                  routes=[f"/lightning/{'r/' + fp['object'] + '/:id/view' if fp.get('object') else 'n/' + fp['name']}"],
-                 components=[names[k] for k in custom])
+                 components=extra + [names[k] for k in custom])
     # tabs opening an LWC
     for t in inv.get("tabs", []):
         if t.get("lwcComponent") in lwc:
@@ -160,6 +167,8 @@ def build(inv):
                                           ref=x, scope="GLOBAL"))
                 else:
                     comps.append(names.get(x.split(":")[-1]) or base_atom(reg, x.replace(":", "-")))
+            comps.append(reg.comp("ATOM", "Flow Navigation Footer", "Screen Flow footer with Previous / Next / Finish buttons.",
+                                  ref="flow:footer", scope="GLOBAL"))
             is_form = any(t not in ("DisplayText", "Region", "RegionContainer") for t in ftypes) or bool(exts)
             reg.page(f"{f.get('label') or title(f['name'])} — {s.get('label') or title(s['name'])}",
                      "FORM" if is_form else "DETAIL", "dialog", f["path"],
