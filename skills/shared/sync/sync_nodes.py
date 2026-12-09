@@ -189,7 +189,55 @@ def design_ops(payload):
                     pg_links.append({"label": "Step", "refs": list(pg["stepIds"])})
                 pg_ref = b.create("Page", pg, pg_links, "p")
                 components(pg.get("components"), page_ref=pg_ref)
-    return b.ops
+    return merge_shared(b.ops)
+
+
+SHARED_LABELS = ("Flow", "Page", "Component")
+
+
+def merge_shared(ops):
+    """One create per (label, name) in a batch: a Page shared by two flows or a Component on two pages is created
+    once with all its parent links (the server refuses a second CREATE of the same name in one batch). Refs to the
+    dropped copies are pointed at the kept one, then ops are ordered so every op follows the refs it links to."""
+    first, alias, out = {}, {}, []
+    for op in ops:
+        name = str((op.get("set") or {}).get("name", "")).strip().lower()
+        key = (op["label"], name) if op["op"] == "create" and op["label"] in SHARED_LABELS and name else None
+        if key and key in first:
+            keep = first[key]
+            alias[op["ref"]] = keep["ref"]
+            for ln in op.get("links") or []:
+                ex = next((l for l in keep.setdefault("links", []) if l["label"] == ln["label"]), None)
+                if ex is None:
+                    keep["links"].append({"label": ln["label"], "refs": list(ln["refs"])})
+                else:
+                    ex["refs"] += [r for r in ln["refs"] if r not in ex["refs"]]
+            for c in op.get("citations") or []:
+                if c not in keep.setdefault("citations", []):
+                    keep["citations"].append(c)
+            continue
+        if key:
+            first[key] = op
+        out.append(op)
+    if not alias:
+        return out
+    for op in out:
+        for ln in op.get("links") or []:
+            ln["refs"] = list(dict.fromkeys(alias.get(r, r) for r in ln["refs"]))
+    # stable topological order: an op after every in-batch ref it links to
+    refs = {op["ref"]: op for op in out}
+    done, ordered = set(), []
+    def visit(op, stack=()):
+        if op["ref"] in done or op["ref"] in stack:
+            return
+        for ln in op.get("links") or []:
+            for r in ln["refs"]:
+                if r in refs and r != op["ref"]:
+                    visit(refs[r], stack + (op["ref"],))
+        done.add(op["ref"]); ordered.append(op)
+    for op in out:
+        visit(op)
+    return ordered
 
 
 def ready_ops(body):
