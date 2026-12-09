@@ -33,13 +33,17 @@ All tools below are read-only. Pass `projectUuid` (or `project_uuid` / `uuid`, p
     (Api has `method` + `url`). Filtering `{"name": ...}` returns **0 rows with no error**.
     `nameKey` (trimmed, lowercased) exists on every label but Api and is the safest name filter.
   - **Find nodes by words with `$fulltext`** (keyword search, English + Japanese, best match
-    first): `label="Scenario", filters={"scenario":{"$fulltext":"coupon 割引"}}`, or on
-    `description`. Words may come in any order and mix languages; `$containsi` needs the exact
-    substring ("coupon checkout" finds "Apply coupon at checkout" only with `$fulltext`). Only on the
-    display field or `description` (not Api, not `embedText`); anything else returns 400. It
-    does not match a translation or synonym ("buyer" ≠ 購入者) — use `Functional_Graph_Search`
-    for meaning. `Get_all_Design_By_Label` and `Get_Architecture_Nodes_By_Label` accept it on
-    `name` / `description` too.
+    first): `label="Action", filters={"text":{"$fulltext":"coupon 割引"}}`. `text` searches the
+    display field and `description` together; either one alone works too. Every word must match,
+    in any order; `$containsi` needs the exact substring ("coupon checkout" finds "Apply coupon
+    at checkout" only with `$fulltext`). Quote a message or screen text to match it exactly:
+    `{"text":{"$fulltext":"「不正な日付です」"}}`. When no node has every word, nodes with any of
+    them come back instead, so check the rows fit. Use it for codes (CEPAY0633), messages and
+    business terms, and before concluding something is missing: an empty `$containsi` on names
+    does not prove it. Only on the display field, `description` or `text` (not Api, not
+    `embedText`); anything else returns 400. It does not match a translation or synonym
+    ("buyer" ≠ 購入者) — use `Functional_Graph_Search` for meaning. `Get_all_Design_By_Label`
+    and `Get_Architecture_Nodes_By_Label` accept it on `name` / `description` / `text` too.
   - **`embedText` is the ancestry chain** (parent names + descriptions) and is filterable AND
     returned. `label="Action", filters={"embedText":{"$containsi":"<Outcome name>"}}` returns
     every Action under that outcome **in one call** instead of walking
