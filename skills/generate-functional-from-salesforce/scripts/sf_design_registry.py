@@ -106,7 +106,7 @@ def build(inv):
         js = "".join(read(disk(inv, f)) for f in c["files"] if f.endswith(".js"))
         tags = sorted(set(re.findall(r"<(lightning-[a-z0-9\-]+)", html)))
         atoms = [base_atom(reg, t) for t in tags]
-        kids = [title(k) for k in c.get("children", []) if k in lwc]
+        kids = [k for k in c.get("children", []) if k in lwc]  # API names; replaced by labels below
         org = bool(c.get("apexCalls")) or bool(BASE_ORGANISM_HINT.search(js)) or len(kids) >= 2
         nm = title(c.get("label") or c["name"])
         names[c["name"]] = nm
@@ -116,8 +116,7 @@ def build(inv):
                  scope="GLOBAL" if len(c.get("placedOn", [])) > 1 else "DOMAIN")
     for c in lwc.values():  # children named by label once all are known
         e = next(lv[names[c["name"]]] for lv in reg.comps.values() if names[c["name"]] in lv)
-        e["supportingComponents"] = sorted({names.get(re.sub(r"^.*/", "", x), x) if x in lwc else x
-                                            for x in e["supportingComponents"]} |
+        e["supportingComponents"] = sorted({x for x in e["supportingComponents"] if x not in lwc} |
                                            {names[k] for k in c.get("children", []) if k in names})
 
     # 2. pages: FlexiPages with custom content
