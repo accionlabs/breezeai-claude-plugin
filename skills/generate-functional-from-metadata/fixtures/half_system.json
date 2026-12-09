@@ -1,0 +1,83 @@
+{
+  "payload": {
+    "personas": [
+      {
+        "persona": "System",
+        "outcomes": [
+          {
+            "outcome": "Maintain unit assignment",
+            "scenarios": [
+              {
+                "scenario": "Resolve and persist a unit assignment",
+                "description": "Resolves the operator's role, reads the employee master for the submitted service number and persists the assignment row.",
+                "citations": [{ "type": "code", "name": "MAPL recipe", "reference": "demo-unit-assign/json/MAPL(DEMO0001).json" }],
+                "steps": [
+                  {
+                    "step": "Resolve the operator's role",
+                    "citations": [{ "type": "code", "name": "MAPL recipe", "reference": "demo-unit-assign/json/MAPL(DEMO0001).json" }],
+                    "actions": [
+                      {
+                        "action": "Resolve the operator's role",
+                        "description": "The engine resolves the signed-in operator's role into $role before any data access; later steps branch on it.",
+                        "citations": [{ "type": "code", "name": "MAPL recipe", "reference": "demo-unit-assign/json/MAPL(DEMO0001).json" }],
+                        "apis": [
+                          { "type": "Event", "method": "WriteData", "url": "DetermineRoleByWebAppEngine", "request": "{}", "response": "{\"role\":\"string\"}" }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "step": "Read the employee master and persist the assignment",
+                    "citations": [{ "type": "code", "name": "filter definition", "reference": "demo-unit-assign/json/MFLT(H001).json" }],
+                    "actions": [
+                      {
+                        "action": "Query the employee master for the submitted service number",
+                        "description": "Filter H001 over the employee master: primary condition EMPSERVNO = $ServiceNo (MFLTP01), returning EMPNAME and EMPSTATUS.",
+                        "citations": [{ "type": "code", "name": "filter definition", "reference": "demo-unit-assign/json/MFLT(H001).json" }],
+                        "apis": [
+                          { "type": "Event", "method": "DoFilter", "url": "H001", "request": "{\"ServiceNo\":\"string\"}", "response": "{\"EMPNAME\":\"string\",\"EMPSTATUS\":\"string\"}" }
+                        ]
+                      },
+                      {
+                        "action": "Persist the unit assignment row",
+                        "description": "DataWrite W001 writes the declared columns ASGNUNITNO and ASGNEFFDATE to the assignment table.",
+                        "citations": [{ "type": "code", "name": "write definition", "reference": "demo-unit-assign/json/MWRT(W001).json" }],
+                        "apis": [
+                          { "type": "Event", "method": "WriteData", "url": "demo-unit-assign/AssignUnitWriteData", "request": "{\"ASGNUNITNO\":\"string\",\"ASGNEFFDATE\":\"string\"}", "response": "{\"result\":\"string\"}" }
+                        ]
+                      },
+                      {
+                        "action": "Reject the assignment when the employee is not active",
+                        "description": "Declared failure mode: the employee master row is not in an active status, so the write is refused and the operator is told to confirm the employee's status before retrying.",
+                        "citations": [{ "type": "code", "name": "write handler", "reference": "demo-unit-assign/src/main/java/app/AssignUnitWriteData.java" }],
+                        "apis": [
+                          { "type": "Event", "method": "WriteData", "url": "demo-unit-assign/AssignUnitWriteData", "request": "{\"ASGNUNITNO\":\"string\"}", "response": "{\"error\":\"string\"}" }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "audit": {
+    "declaredFields": [
+      { "source": "MFLT:H001", "code": "EMPNAME", "label": "employee name", "editable": false, "widget": "I" },
+      { "source": "MFLT:H001", "code": "EMPSTATUS", "label": "employment status", "editable": false, "widget": "I" },
+      { "source": "MWRT:W001", "code": "ASGNUNITNO", "label": "assigned unit number", "editable": false, "widget": "I" },
+      { "source": "MWRT:W001", "code": "ASGNEFFDATE", "label": "assignment effective date", "editable": false, "widget": "I" }
+    ],
+    "filesRead": [
+      "demo-unit-assign/json/MAPL(DEMO0001).json",
+      "demo-unit-assign/json/MFLT(H001).json",
+      "demo-unit-assign/json/MWRT(W001).json",
+      "demo-unit-assign/src/main/java/app/AssignUnitWriteData.java"
+    ],
+    "appTransitions": [],
+    "warnings": []
+  }
+}

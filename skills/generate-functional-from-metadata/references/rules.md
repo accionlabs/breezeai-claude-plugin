@@ -226,10 +226,20 @@ Outcomes/Scenarios — never create a second Outcome that means the same thing.
 
 - **`Event`** — internal Vert.x EventBus calls, `DoFilter` (Data-API filter), custom-filter
   EventBus addresses, `WriteData` handlers. `method` = verb (`DoFilter`/`WriteData`/address),
-  `url` = filter id / handler name, `request`/`response` = field shapes.
+  `url` = filter id / handler name, `request`/`response` = field shapes **serialised as STRINGS**.
 - **`REST`** — only the explicit browser `$.ajax` calls in custom-HTML modules
   (`src/main/resources/web/*.js`), e.g. `POST /apy-common-screen/Script`. `method` = HTTP verb,
   `url` = the endpoint path.
+
+> ⚠️ **Schema reality (hard gate):** in `upsert.schema.json` every `apis[]` entry requires `type`,
+> `method`, `url`, `request`, `response` and **all five are `string`**. Passing an object for
+> `request`/`response` fails `validate.py schema` with exit 2. Write them as compact JSON *text*,
+> e.g. `"request": "{\"ServiceNo\":\"string\",\"UnitNo\":\"string\"}"`.
+>
+> ⚠️ **A `step` accepts only `step`, `citations`, `actions` — there is NO `description` on a step**
+> (the schema sets `additionalProperties: false`). Step-level context belongs in the first action's
+> `description`. Only `scenario` and `action` carry descriptions, and both are required and
+> non-empty.
 
 Engine-rendered (Flavor A) screens make NO REST call from the page — leave human-side
 `apis[]` empty; the call surfaces on the System side as `Event`.
@@ -294,7 +304,23 @@ Rules:
    the `apis[]`, ordered AFTER the entry actions. Input / selection actions therefore have
    empty `apis[]`. (System-half `DoFilter`/`WriteData` processing actions are already atomic —
    one filter/write = one action; their field list is the request payload of that one call.)
-5. **Assert** in Phase 6: `field-coverage` == 1.0 — this is the HARD gate (financial
+5. **Scope the audit to its own half — the gates are per payload file.** `field-coverage` and
+   `citation-completeness` run against the `audit` sitting in the SAME file, so a single shared audit
+   makes both halves fail: the System half would have to recite screen field labels and cite
+   `MSCR`/`MFID` files, and the human half would have to recite every filter output column. This is
+   a HARD requirement, not a preference — split them:
+   - **human half** → `declaredFields[]` = the `MFID` / screen-declared (and `MCAP`) fields;
+     `filesRead[]` = `MAPL`, `MSCR`, `MFID`, `MCAP`, `MMSG`, `CCTC`, `.js`, the templates
+   - **System half** → `declaredFields[]` = `MFLT` output columns, `MWRT` columns, `CRUD` columns,
+     `MAAPQ` parameters; `filesRead[]` = `MAPL`, `MFLT`, `MWRT`, `CRUD`, `.java`
+
+   A file read for both halves (the `MAPL`) is cited in both. Keep the union in
+   `audit.declaredFieldsAll[]` on either half if you want the full inventory recorded.
+6. **`field-coverage` matches literally.** It normalises whitespace/case and looks for each field's
+   code **or** label as a substring of the action name + description. A range
+   (`"<CODE>001 through <CODE>007"`) does NOT cover the codes in between — enumerate every code
+   explicitly, comma-separated, in the action that owns them.
+7. **Assert** in Phase 6: `field-coverage` == 1.0 — this is the HARD gate (financial
    completeness). `atomicity` is an ADVISORY check (human half only; skipped for System) that
    surfaces clubbed input actions, input actions carrying `apis[]`, and editable fields with no
    dedicated action — review its warnings and split where it makes sense, but it does NOT block

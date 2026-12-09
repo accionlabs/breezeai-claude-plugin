@@ -135,6 +135,18 @@ Build `audit.declaredFields[]` = every field from:
 - every `MCAP` caption (`MCAPP01`) for screens with no `MFID` → `{source:"MCAP:<id>", code, label, editable, widget:"MCAP"}`
   (`MCAP` carries a label but no widget code — infer `editable` from the corresponding HTML input)
 
+**Scope `declaredFields[]` and `filesRead[]` to each half** — a HARD requirement, because both
+`field-coverage` and `citation-completeness` read the `audit` in the SAME file as the payload they
+check. Human half = the `MFID`/`MCAP` screen fields and the `MAPL`/`MSCR`/`MFID`/`MCAP`/`MMSG`/
+`CCTC`/`.js`/template files; System half = the `MFLT`/`MWRT`/`CRUD`/`MAAPQ` columns and the
+`MAPL`/`MFLT`/`MWRT`/`CRUD`/`.java` files. The `MAPL` is cited in both. A shared, unsplit audit
+fails `field-coverage` and `citation-completeness` on BOTH halves — the System half would have to
+recite screen field labels, and the human half every filter output column. Keep the union in
+`audit.declaredFieldsAll[]` if you want the full inventory recorded.
+
+Do NOT add a field code that has no local declaring record to `declaredFields[]` — list it in
+`audit.warnings[]` instead; padding the list fakes the gate.
+
 **Zero declared fields on an app that HAS screens is a finding, not a pass.** `field-coverage`
 reports 0/0 and succeeds soft, which is indistinguishable from real coverage. Before accepting an
 empty enumeration, confirm you checked `MCAP` and the custom HTML, and record the outcome in
@@ -183,7 +195,8 @@ Deduplicate by semantic field (same label across MFID/MFLT = one field). Record 
 - persona = `PERSONA_SYSTEM` (`System` or `External System`)
 - Scenario description MUST describe internal processing, not the UI.
 - Steps from the `DoFilter`/`WriteData` sequence (Resolve role → Load reference data → Query → Generate output).
-- Every action has a REQUIRED description (filter id, join tables, conditions/thresholds like `C05=101`, `C06 >= $hireDate`, field names) AND an `apis[]` entry: `type:"Event"`, `method` = `DoFilter`/`WriteData`/address, `url` = filter id / handler name, plus `request`/`response` field shapes. Cover every declared filter field here.
+- Every action has a REQUIRED description (filter id, join tables, conditions/thresholds like `C05=101`, `C06 >= $hireDate`, field names) AND an `apis[]` entry: `type:"Event"`, `method` = `DoFilter`/`WriteData`/address, `url` = filter id / handler name, plus `request`/`response` field shapes **serialised as JSON STRINGS, never objects** (the schema requires all five api keys to be strings — an object hard-fails `validate.py schema` with exit 2, e.g. `"request": "{\"ServiceNo\":\"string\"}"`). Cover every declared filter field here, each code written out literally (`field-coverage` is a substring match: a "A through Z" range covers nothing in between).
+- **A `step` has NO `description`** — the schema allows a step only `step`, `citations`, `actions`. Step-level context goes in the first action's `description`; only `scenario` and `action` carry descriptions, both required and non-empty. An error branch (`MASC` failure mode, `MMSG` validation message) is therefore emitted as an **action**, never as step prose.
 
 **Citations — COMPLETE traceability (mandatory), cited LOW (core.md §7.1).** **Every scenario / step / action MUST carry ≥1 citation (MANDATORY — `validate.py citations` HARD-fails exit 2 on any empty one).** **Never author a `citations[]` on outcome / persona — omit the key entirely** (those are shared and merged by name across many apps → citing them pollutes the shared node; also HARD-fails exit 2). Cite at the action by default; you may NOT satisfy a node by citing its parent. Additionally, every source file you read MUST appear at least once across the scenario/step/action `citations[]` (the completeness gate is a union across levels) — one citation per distinct file:
 - the `MAPL(<appId>).json` — usually on the **scenario** (it spans the whole flow)

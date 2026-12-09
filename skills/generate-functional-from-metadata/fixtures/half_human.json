@@ -1,0 +1,68 @@
+{
+  "payload": {
+    "personas": [
+      {
+        "persona": "Payroll Administrator",
+        "outcomes": [
+          {
+            "outcome": "Maintain unit assignment",
+            "scenarios": [
+              {
+                "scenario": "Record a unit assignment for an employee",
+                "description": "The administrator enters the employee's service number and unit number, reviews the resolved employee name and submits the assignment.",
+                "citations": [{ "type": "code", "name": "MAPL recipe", "reference": "demo-unit-assign/json/MAPL(DEMO0001).json" }],
+                "steps": [
+                  {
+                    "step": "Provide the assignment identifiers",
+                    "citations": [{ "type": "code", "name": "screen layout", "reference": "demo-unit-assign/json/MSCR(S001).json" }],
+                    "actions": [
+                      {
+                        "action": "Enter the service number",
+                        "description": "Enter the service number (S00103E01) — the employee whose unit assignment is being recorded.",
+                        "citations": [{ "type": "code", "name": "field definitions", "reference": "demo-unit-assign/json/MFID(S001).json" }]
+                      },
+                      {
+                        "action": "Enter the unit number",
+                        "description": "Enter the unit number (S00104E01) — the unit the employee is assigned to.",
+                        "citations": [{ "type": "code", "name": "field definitions", "reference": "demo-unit-assign/json/MFID(S001).json" }]
+                      },
+                      {
+                        "action": "Review the resolved employee name",
+                        "description": "Review the employee name (S00105I01) shown for the service number entered, together with the screen caption text.",
+                        "citations": [{ "type": "code", "name": "screen captions", "reference": "demo-unit-assign/json/MCAP(DEMO0001_S001).json" }]
+                      },
+                      {
+                        "action": "Indicate whether to submit or cancel the assignment",
+                        "description": "A mutually exclusive choice: submit the assignment for persistence, or cancel and leave the record unchanged.",
+                        "citations": [{ "type": "code", "name": "browser script", "reference": "demo-unit-assign/src/main/resources/web/main.js" }],
+                        "apis": [
+                          { "type": "REST", "method": "POST", "url": "/demo-unit-assign/Script", "request": "{\"ServiceNo\":\"string\",\"UnitNo\":\"string\"}", "response": "{\"result\":\"string\"}" }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "audit": {
+    "declaredFields": [
+      { "source": "MFID:S001", "code": "S00103E01", "label": "service number", "editable": true, "widget": "E" },
+      { "source": "MFID:S001", "code": "S00104E01", "label": "unit number", "editable": true, "widget": "E" },
+      { "source": "MFID:S001", "code": "S00105I01", "label": "employee name", "editable": false, "widget": "I" }
+    ],
+    "filesRead": [
+      "demo-unit-assign/json/MAPL(DEMO0001).json",
+      "demo-unit-assign/json/MSCR(S001).json",
+      "demo-unit-assign/json/MFID(S001).json",
+      "demo-unit-assign/json/MCAP(DEMO0001_S001).json",
+      "demo-unit-assign/src/main/resources/web/main.js"
+    ],
+    "labelResolution": { "ownLabel": 1, "pairedFromRowL": 2, "unresolved": 0 },
+    "warnings": []
+  }
+}
