@@ -529,6 +529,11 @@ Follow the single source of truth — `../../shared/functional/core.md` plus
 `../../shared/functional/human-overlay.md` (human half) and
 `../../shared/functional/system-overlay.md` (System / External half) — with these metadata resolutions:
 
+- **Human persona — a caller-supplied persona map wins outright.** If the caller passes a
+  `PERSONA_MAP` / `PERSONA_MAP_ENTRY` (an app id → human persona mapping **confirmed by the
+  customer**), that is **authoritative**: use the name verbatim, do not re-derive it, and record
+  `confidence: "mapped"` with `personaHumanSource: "persona map"`. Only apps the map does not mention
+  fall through to the ladder below.
 - **Human persona — `MAPLD03` is NOT a reliable role source.** It holds the entry/control handler
   name (`StartControl`, `SS01`, `DF01`, `WD01`), and the same value legitimately appears under apps
   owned by different business roles. A code→name lookup on it is therefore not possible in the
@@ -546,6 +551,23 @@ Follow the single source of truth — `../../shared/functional/core.md` plus
   inference as `mapped`. The parent's confirmation gate keys off anything that is not `mapped`; if
   inferences are mislabelled the gate has nothing to show and 100% of personas ship unreviewed.
   Never invent a role that no evidence supports.
+
+  ⚠️ **If the tree DOES carry a role-code field, verify it is the audience axis before trusting it
+  — a role code is an engine access key, and often not the audience.** The twin test: if one role
+  code appears on apps whose names carry *different* audience markers (a plain screen and its
+  `（for HR)` / `-for-center` / `-for-process` / `-for-employee` twin), then the code does not
+  identify the user, and the audience must come from the app/repo naming axis or from the customer.
+  Report that to the parent and ask for the persona *set* and the routing rule, rather than mapping
+  the code 1:1. Codes that are plainly screen mechanics (`*Header`, `Select*`, `Branching*`,
+  `*Confirmation`) are never personas.
+
+- **One app can serve several human personas.** If the app resolves `$role`
+  (`DetermineRoleByWebAppEngine` / `DetermineRole*`) and branches on it, emit **one human half per
+  persona**, all sharing the single Outcome name — not one blended persona.
+
+- **Audience variants share one Outcome.** `X` and `X_（for HR)` (or `-for-center`, `-for-process`,
+  `-for-employee` twins) are the SAME capability for different audiences: ONE Outcome name, one
+  human-persona subtree each. Never mint a second Outcome for the twin.
 - **System persona** — `DoFilter`/`WriteData`-only apps, `*-starter` async modules, `pippen-*`
   batch workers, every `MAAP`-only batch app, internal EventBus handlers.
 - **External System persona** — any flow that crosses the organisation's boundary, in **either**

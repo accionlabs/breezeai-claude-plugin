@@ -10,6 +10,51 @@ Bump the version in **both** `.claude-plugin/plugin.json` and
 
 ## [Unreleased]
 
+## [3.14.1] — 2026-12-09
+
+### Fixed
+- **`generate-functional-from-metadata`** — twelve corrections to the Vert.x-metadata adapter
+  (`SKILL.md`, `references/rules.md`, the per-app prompt template, and both metadata agents), found
+  by running the skill end-to-end on a large real metadata tree and validating the output with its
+  own validators. The SSOT (`skills/shared/functional/*`) and `validators/` are unchanged, and no
+  hard gate was weakened (`field-coverage`, `schema`, `citations`, `citation-completeness`,
+  `descriptions`, `rule-a`, `persona` stay hard; `atomicity` stays advisory).
+  - **Three gate-level blockers.** The `audit` object is now scoped **per half** — `field-coverage`
+    and `citation-completeness` read the `audit` in the same file as the payload, so one shared
+    audit made the System half recite screen-field labels and the human half every filter column,
+    failing both. `apis[].request`/`response` are documented as **JSON strings** (all five `apis[]`
+    keys are `string` in `upsert.schema.json`; an object hard-fails `schema`). A `step` carries
+    **no `description`** — step context goes in the first action, and an error branch is emitted as
+    an action.
+  - **Every record file is an array** — `MFID` is keyed by screen and holds one record per field, so
+    reading `values[0]` collapsed a screen's field universe to one field *and still reported a clean
+    `N/N`*, because `field-coverage` asserts against whatever the agent enumerated.
+  - **Field labels** resolve own `MFIDP01` → same-row `L01` record → `MCAP` caption → bare code plus
+    a warning, with the three counts reported in `audit`.
+  - **Handler targets are EventBus `BUS_NAME` addresses**, not filenames, and the class filename
+    usually differs from the address — a four-step resolution order (grep the whole target string,
+    the `ServiceServer` registry, the glob, the word-swapped forms) replaces the filename glob, and
+    unresolved targets are counted.
+  - **Record model** — added `MWRT`, `CCTC`, `MYSC`, `POUT`/`PFOR`/`PFIN`/`PTET`, `MYLD`/`MERR` and
+    `MCNT`; documented the full `MFLT` sub-key set (`MFLTP01` is the primary `WHERE` clause);
+    corrected `MASC` to a per-app **error/exit-code catalogue** — it is **not** an application, and
+    globbing it as an app source manufactured phantom apps.
+  - **Flow coverage** — `GoApplication` is a flow edge on **both** halves (a closing hand-off step,
+    an enriched `audit.appTransitions[]`, a top-level `appChain[]`, sub-app Outcome reuse, external
+    and self cases); `MAAP`-only batch apps have no declared step flow (steps come from the Java
+    entry point, `MASC` records are their declared failure modes) and have one deterministic field
+    universe (`MAAPQ` inputs plus genuinely declared columns — Java table-bean columns stay out).
+  - **Persona + plumbing** — a caller-supplied persona map (`--persona-map`, `.breeze.json`
+    `personaMap`, or `persona-map.json`) is authoritative; a role code must pass the audience-twin
+    test before being treated as a persona; one app can serve several personas; audience variants
+    share one Outcome. `External System` now covers **outbound** vendor calls as well as inbound
+    integrations, with config-driven URLs written `<VendorOrService>/<path>`. The prompt template
+    renders `step_source`, `go_application_targets_json`, `java_entry_point`, `masc_error_count` and
+    `persona_map_entry_json`, and discovery's summary line carries the new counts and skip reasons
+    (`empty` / `library` / `restService`).
+  - **Added `fixtures/`** — one minimal `{payload, audit}` half per persona that passes every
+    validator subcommand, as the regression test for the three blockers.
+
 ## [3.14.0] — 2026-11-24
 
 ### Added

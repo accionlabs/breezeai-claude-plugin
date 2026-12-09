@@ -7,6 +7,10 @@ The agent's full methodology — phases, mapping, field-coverage gate, schema, s
 write-to-disk, dual upsert — lives in `agents/metadata-flow-structuring-agent.md`. This template only
 carries per-call variable inputs. `PERSONA_HUMAN` / `PERSONA_SYSTEM` are resolved by discovery;
 the agent uses them verbatim. If `PERSONA_HUMAN` is `null`, only the System half is built.
+`PERSONA_MAP_ENTRY` (or `null`) is a customer-confirmed persona for this app and OVERRIDES any
+persona derived from the metadata. `STEP_SOURCE: java` means a `MAAP`-only batch app with no
+declared step flow — steps come from `JAVA_ENTRY_POINT`, and `MASC_ERROR_COUNT` is its number of
+declared failure modes.
 
 ---
 
@@ -18,12 +22,19 @@ PERSONA_HUMAN:         {{persona_human}}
 PERSONA_SYSTEM:        {{persona_system}}
 MAPL_PATH:             {{mapl_path}}
 STEPS:                 {{steps_json}}
+STEP_SOURCE:           {{step_source}}
+GO_APPLICATION_TARGETS: {{go_application_targets_json}}
+JAVA_ENTRY_POINT:      {{java_entry_point}}
+MASC_ERROR_COUNT:      {{masc_error_count}}
+PERSONA_MAP_ENTRY:     {{persona_map_entry_json}}
 AJAX_ENDPOINTS:        {{ajax_endpoints_json}}
 UNDECLARED_ENTRY_POINTS: {{undeclared_entry_points_json}}
 SHARED_FRAMEWORK_BRIEF:
 {{shared_framework_brief}}
+MODULE_TYPE:           {{module_type}}
 PROJECT_UUID:          {{project_uuid}}
 PROJECT_NAME:          {{project_name}}
+PLATFORM:              {{platform}}
 LLM_PLATFORM:          {{llm_platform}}
 API_BASE:              {{api_base}}
 API_KEY_FILE:          {{api_key_file}}   # path to JSON holding `apiKey` — read it at POST time; never inline the literal

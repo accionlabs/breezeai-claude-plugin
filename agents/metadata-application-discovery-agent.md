@@ -246,8 +246,11 @@ with zero steps. **A `MAAP`-only batch app has `steps: []` by definition and sti
 ### Phase 5 — Return the summary line (ONLY this)
 
 ```
-OK · apps: <N> · flavorA: <N> · flavorB: <N> · batch: <N> · integration: <N> · skipped: <N> · personaMapped: <N> · personaInferred: <N> · personaRaw: <N> · transitions: <N> · undeclaredEPs: <N> · path: <OUTPUT_PATH>
+OK · apps: <N> · flavorA: <N> · flavorB: <N> · batch: <N> · batchJavaOnly: <N> · integration: <N> · entryPoints: <N> · subApps: <N> · chainEdges: <N> · skipped: <N> (empty: <N>, library: <N>, restService: <N>) · unclassifiedRecords: <N> · personaMapped: <N> · personaInferred: <N> · personaRaw: <N> · transitions: <N> · undeclaredEPs: <N> · path: <OUTPUT_PATH>
 ```
+
+If `restService` > 0, add one line naming those repos so the parent can tell the user which repos
+need `/breeze:generate-functional-from-backend` instead.
 
 `undeclaredEPs` = total code-exposed entry points with no MAPL declaration (Phase 2b). Expect this
 to be **non-zero** on a real tree; `0` across every repo usually means the grep missed, not that the

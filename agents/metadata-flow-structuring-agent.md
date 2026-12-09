@@ -48,7 +48,10 @@ You own quality, persistence, and delivery end-to-end: read → enumerate → bu
 
 `APP_ID`, `REPO_NAME`, `REPO_PATH`, `FLAVOR`, `PERSONA_HUMAN` (or `null`), `PERSONA_SYSTEM`,
 `MODULE_TYPE` (free-text classifier for the module, e.g. `"Pippen"` — set on every Outcome as `moduleType`; may be `null`),
-`MAPL_PATH`, `STEPS` (the parsed MAPLQ list), `AJAX_ENDPOINTS`,
+`MAPL_PATH`, `STEPS` (the parsed MAPLQ list), `STEP_SOURCE` (`mapl` | `java`),
+`GO_APPLICATION_TARGETS`, `JAVA_ENTRY_POINT` (batch apps), `MASC_ERROR_COUNT`,
+`PERSONA_MAP_ENTRY` (an authoritative customer-confirmed persona for this app, or `null`),
+`AJAX_ENDPOINTS`,
 `UNDECLARED_ENTRY_POINTS` (code-exposed addresses with no MAPL declaration — process per Phase 1.8),
 `SHARED_FRAMEWORK_BRIEF` (findings from the one-time `submodules/` pass — apply, do not re-read),
 the Breeze coordinates
@@ -57,6 +60,15 @@ the Breeze coordinates
 `VALIDATORS_PATH`. (No EXISTING_NEIGHBORHOOD is passed — build dedup context yourself from the live graph.)
 
 If `PERSONA_HUMAN` is `null`, build ONLY the System subtree (skip the human half + its upsert).
+
+If `PERSONA_MAP_ENTRY` is non-null it is **authoritative** — use that persona name verbatim and do
+not re-derive anything from the metadata. If it names more than one human persona for this app, build
+one human half per persona, all sharing the single Outcome name.
+
+If `STEP_SOURCE` is `java`, this is a **`MAAP`-only batch app with no declared step flow**: skip the
+`MAPL` reads, build the System half only, and derive steps from `JAVA_ENTRY_POINT` per `RULES_PATH`
+→ "Batch applications with no MAPL". `MASC_ERROR_COUNT` tells you how many declared failure modes
+to expect.
 
 ---
 
@@ -219,8 +231,11 @@ Deduplicate by semantic field (same label across MFID/MFLT = one field). Record 
 
 **Outcome (shared):** a business-capability name from `MAPLD01` (or `MAAPP01` for a batch app) —
 reuse an existing one from your dedup read-back if present. Both subtrees use this exact name.
-**One case where you MUST reuse rather than create:** this app is a `GoApplication` continuation of
-another app's task (a sub-app, not an entry point) — same business capability, one Outcome.
+**Three cases where you MUST reuse rather than create:** (a) this app is a `GoApplication`
+continuation of another app's task (a sub-app, not an entry point); (b) this app is the audience twin
+of another (`X` vs `X_（for HR)` / `-for-center` / `-for-process` / `-for-employee`) — same
+capability, one Outcome, one human-persona subtree each; (c) this app serves several human personas
+resolved from `$role` — one human half per persona, one shared Outcome.
 
 **Human subtree** (skip if `PERSONA_HUMAN` is null):
 - persona = `PERSONA_HUMAN`

@@ -71,7 +71,12 @@ line per sub-agent.
 
 ## Inputs / Outputs
 
-- **Input:** metadata tree root (argument or `.breeze.json` `targetRepos.metadataRoot`), `.breeze.json` (`projectUuid`, `apiKey`).
+- **Input:** metadata tree root (argument or `.breeze.json` `targetRepos.metadataRoot`),
+  `.breeze.json` (`projectUuid`, `apiKey`), and OPTIONALLY a **persona map** — `--persona-map <path>`,
+  or `personaMap` in `.breeze.json`, or a `persona-map.json` at the tree root. A persona map is a
+  customer-confirmed app-id → human-persona mapping; when present it REPLACES the derived persona
+  gate for the apps it names (see Phase 0). Shape:
+  `{"applications":[{"appId":"…","personaHuman":"…","confidence":"high|medium|low","needsConfirmation":bool}],"sharedOutcomeGroups":[{"appIds":[…]}]}`.
 - **Output:** functional graph updated (human + System halves, idempotent merge by name).
   All generated artifacts go to a SINGLE dedicated output base **`{metadataRoot}/.breeze-metadata-output/`**
   — NEVER inside the individual source repos (that pollutes ~340 module folders / their git
@@ -128,7 +133,12 @@ and skip to the per-app loop (resume) — do NOT re-discover.** Otherwise:
          description="Discover metadata applications", prompt=<rendered>)
    ```
 3. The agent writes `applications.json` and returns ONE line
-   (`OK · apps: N · flavorA … humanRawRole: N · path: …`). On `FAIL_DISCOVERY`, stop.
+   (`OK · apps: N · flavorA … personaRaw: N · path: …`). On `FAIL_DISCOVERY`, stop.
+4. Report, in one line each, what discovery skipped and why: repos skipped as
+   `"REST service → use /breeze:generate-functional-from-backend"` (**name them** — the user has to
+   run that skill for those), repos skipped as `"library, no entry point"`, repos skipped as
+   `"empty module"`, and the `unclassifiedRecords` count if non-zero. A silent skip is a coverage
+   hole, so surface it here rather than leaving it in the JSON.
 
 ### Phase 0b — Shared-framework pass (ONCE for the whole tree)
 
@@ -153,8 +163,16 @@ missed it in every app.
 
 ### Persona confirmation gate ⛔ (parent-side)
 
-Read `personaCandidates` from `applications.json`. **Present the FULL human persona list with an app
-count and confidence for each** — not only the `raw` ones. Many metadata trees have no authoritative
+**If a persona map was supplied:** merge its `personaHuman` into the matching apps in
+`applications.json` and treat it as **authoritative** — do not re-derive or re-present those apps.
+Present only the entries it flags `needsConfirmation: true` (grouped: one question per ambiguous app,
+plus one blanket question for the `confidence: "medium"` defaults). Apps the map does not mention
+still go through the derived path below. Carry its `sharedOutcomeGroups` into `applications.json` so
+the per-app agents reuse ONE Outcome per audience-variant family.
+
+**Otherwise (and for apps the map does not cover):** read `personaCandidates` from
+`applications.json`. **Present the FULL human persona list with an app count and confidence for
+each** — not only the `raw` ones. Many metadata trees have no authoritative
 role source (`MAPLD03` is a control-handler name, not a role code), so most personas arrive as
 `inferred`: a sound heuristic from repo name and title, but still a guess — and a wrong guess here
 propagates to every scenario beneath it.
@@ -166,7 +184,11 @@ Store Manager           12 apps   inferred
 Approver                 6 apps   inferred
 <raw value XYZ>          2 apps   raw        ← needs a real name
 ```
-Ask the user to confirm / rename / merge. Write the confirmed names back into the relevant apps'
+Ask the user to confirm / rename / merge. **If the tree does carry a role-code field, run the twin
+test before mapping it 1:1:** if one code spans apps with different audience markers in their names
+(a plain app and its `（for HR)` / `-for-center` / `-for-process` / `-for-employee` twin), the code is
+an engine access key, not a user type — say so, and ask the user for the persona *set* and the
+routing rule instead of a per-code name. Write the confirmed names back into the relevant apps'
 `personaHuman` fields in `applications.json`. System / External System need no confirmation. This is
 a HARD GATE — do not enter the loop until human personas are confirmed.
 
@@ -211,11 +233,14 @@ The agent's Phase 7 `mkdir -p`s the parent dir before writing, so `OUTPUT_DIR` i
 **Never** set these under `{repo_path}` — that writes into the source module and pollutes it.
 Render `references/metadata-flow-structuring-agent.prompt.md`, substituting the app fields from
 `applications.json` (`app_id`, `repo_name`, `repo_path`, `flavor`, `persona_human`, `persona_system`,
-`mapl_path`, `steps_json`, `ajax_endpoints_json`, `undeclared_entry_points_json` — the code-exposed
+`mapl_path`, `steps_json`, `step_source` (`mapl` | `java`), `go_application_targets_json`,
+`java_entry_point`, `masc_error_count` (from the app's `stepSource`, `appTransitions[]`,
+`javaEntryPoint` and `mascErrorCount`), `persona_map_entry_json` (this app's entry from the persona
+map, or `null`), `ajax_endpoints_json`, `undeclared_entry_points_json` — the code-exposed
 addresses discovery found with no MAPL declaration), `shared_framework_brief` (the contents of
 `shared-framework-brief.md` from Phase 0b — inject it, do not make the agent re-read `submodules/`),
 the Breeze coordinates (`project_uuid`,
-`project_name`, `platform` (read from `.breeze.json → functionalGraph.platform`; defaults to `"default"`), `module_type` (from the app's module classifier if available, else `null`), `llm_platform="AWSBEDROCK"`, `api_base`, `api_key`, `human_upsert_path`,
+`project_name`, `platform` (read from `.breeze.json → functionalGraph.platform`; defaults to `"default"`), `module_type` (from the app's module classifier if available, else `null`), `llm_platform="AWSBEDROCK"`, `api_base`, `api_key_file` (the path to the JSON holding `apiKey` — never the literal), `human_upsert_path`,
 `system_upsert_path`), the two output paths, `validators_path` (this skill's `validators/` absolute
 dir), `shared_functional_path` (the shared SSOT dir `<pluginRoot>/skills/shared/functional` — the agent
 reads `core.md` + `human-overlay.md` + `system-overlay.md` from here, same as the UI/backend passes),
