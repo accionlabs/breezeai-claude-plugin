@@ -33,7 +33,7 @@ top-level keys finish the change in the same transaction:
 An "update" op never changes a node's parent (the server ignores its links): use "move" for that. `ops` sends a ready {"nodes": [...]} body (architecture) with the same retry,
 batchId and reuse defaults.
 
-Auth: env BREEZE_API_KEY, else apiKey in the nearest .breeze.json. API base: --api-base, env
+Auth: env BREEZE_API_KEY, else apiKey in the nearest .breeze.json, else ~/.breeze.json (../breeze_key.py). API base: --api-base, env
 BREEZE_API_BASE, else apiBase in .breeze.json / breeze.config.json. The key is never printed.
 
 Prints ONE JSON line: {"status": "ok"|"invalid"|"error", "http": n, "byOp": {"create": n, "update": n,
@@ -52,6 +52,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import breeze_key  # noqa: E402 — one key lookup for every skill
+
 
 FUNCTIONAL_LEVELS = [
     # (payload list key, label, name field, child list key)
@@ -94,7 +97,7 @@ def config():
     breeze = load_json(bj) if bj else {}
     here = os.path.dirname(os.path.abspath(__file__))
     plugin_cfg = load_json(os.path.join(here, "..", "..", "..", "breeze.config.json"))
-    key = os.environ.get("BREEZE_API_KEY") or breeze.get("apiKey")
+    key = breeze_key.find()[0]
     base = (os.environ.get("BREEZE_API_BASE") or breeze.get("apiBase") or plugin_cfg.get("apiBase") or "").rstrip("/")
     return key, base, breeze.get("projectUuid")
 

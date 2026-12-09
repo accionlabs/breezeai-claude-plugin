@@ -70,8 +70,10 @@ URLs (`apiBase`, `uiBaseUrl`) come from `breeze.config.json`, overridable per pr
 
 ### Secrets
 
-- **Breeze API key** (git link and local automatic upload): env `BREEZE_API_KEY`, else `apiKey` in
-  `.breeze.json`. If neither exists, ask the user to generate one at `<uiBaseUrl>/mcp/generate/key` and
+- **Breeze API key** (git link and local automatic upload): check it at the start, before any repo is
+  connected or parsed: `python3 <plugin root>/skills/shared/breeze_key.py check --verify` (env `BREEZE_API_KEY`,
+  then `.breeze.json` here or in a parent folder, then `~/.breeze.json`; prints where it was found, never the key).
+  For the local parser pass it as env `API_KEY` from that same source. If none is found or it is refused, ask the user to generate one at `<uiBaseUrl>/mcp/generate/key` and
   save it to `.breeze.json` (reply only "API key saved"). `.breeze.json` must be gitignored.
 - **Git token** (private repos): a token file (`--token-file`), env `GITHUB_TOKEN` / `GITLAB_TOKEN` /
   `BITBUCKET_TOKEN` / `AZURE_DEVOPS_TOKEN`, or the logged-in `gh` / `glab` CLI. **Never ask the user to
@@ -150,7 +152,7 @@ default 24). Group the rest so the user can decide quickly (by language, or by n
 For one to a few repos, skip the table and just confirm the list.
 
 Unsupported languages produce no code nodes. The parser's own list is authoritative —
-`uvx --python 3.12 --index https://accionlabs.github.io/breezeai-cog-releases/simple breezeai-cog@latest capabilities` (its `languages` field; the command is explained under Step 5 → Local).
+`uvx --python 3.12 --from "$WHEEL" breezeai-cog capabilities` (its `languages` field; the command is explained under Step 5 → Local).
 As of Nov 2026 it parses 15 programming languages — TypeScript/JavaScript, Python, Java, C#, VB.NET, PHP, Ruby,
 Go, Kotlin, Scala, Groovy, Apex, C, C++, CUDA — plus templates (HTML, JSP, Razor, Twig, Vue), schemas and IaC
 (GraphQL, Prisma, XSD, WSDL, Terraform/HCL) and docs/config. Flag repos whose main language is not on the list
@@ -223,10 +225,23 @@ and CPU, so the command is the same everywhere: Linux x86_64 / arm64 (glibc 2.17
 and Intel), Windows x64 and WSL. Use `--index`, not `--find-links`: with `--index`, uv takes `breezeai-cog`
 only from that index, never a same-named package from PyPI. To pin a release, replace `@latest` with
 `==<version>`. **Never use `git+https://github.com/accionlabs/breezeai-cog`**: it is private, so it fails or
-opens a GitHub login. Then per repo:
+opens a GitHub login.
+
+**Get the wheel first, resumably** (default): `uvx` downloads the ~35 MB wheel itself and gives up on a slow link —
+each read times out after ~30 s and every retry starts from byte 0 (Dec 2026: a throttled office network at ~20 KB/s
+never finished). `scripts/cog_wheel.py` downloads the newest build for this OS/CPU with HTTP Range resume, checks the
+sha256 the index publishes, keeps it in `~/.cache/breeze/cog/`, and prints `{"wheel": "<path>"}`; later runs reuse it
+with no network (`--offline` forces that; an unreachable index falls back to the newest cached wheel). Run it in the
+background — on a slow link it can take many minutes, and the progress survives a stall:
 
 ```bash
-uvx --python 3.12 --index https://accionlabs.github.io/breezeai-cog-releases/simple breezeai-cog@latest repo-to-json-tree \
+WHEEL=$(python3 <skill dir>/scripts/cog_wheel.py | python3 -c 'import json,sys;print(json.load(sys.stdin)["wheel"])')
+```
+
+Then per repo, from the file (`--from` the wheel replaces `--index … @latest`; same commands and flags):
+
+```bash
+uvx --python 3.12 --from "$WHEEL" breezeai-cog repo-to-json-tree \
   --repo <repo path> --out <output dir> [--capture-templates] \
   [--upload --uuid <projectUuid> --baseurl <apiBase>]      # automatic upload; key from env API_KEY
 ```
@@ -241,7 +256,10 @@ uvx --python 3.12 --index https://accionlabs.github.io/breezeai-cog-releases/sim
   `git_onboard.py status` then matches it to its code ontology by name and tracks it like a git-linked
   repo (Step 6). Retries don't apply to local uploads — on `error`, re-run the parser.
 
-Common local failures: `uvx: command not found` → install uv; "no compatible distribution" → an OS / CPU
+Common local failures: `uvx: command not found` → install uv; the parser download times out or keeps restarting
+→ use `cog_wheel.py` above (it resumes), or download the wheel for this OS from the release page in a browser and
+put it in `~/.cache/breeze/cog/`; Python 3.12 itself downloading slowly → the same GitHub release host, so either
+wait it out once or install Python 3.12 another way (`uv python install 3.12` retries, the OS package manager); "no compatible distribution" → an OS / CPU
 without a build (e.g. Windows on ARM, 32-bit) — use WSL or a Linux machine; a GitHub login prompt → an old `git+https://…/breezeai-cog` command, use the one
 above;
 no ndjson produced → wrong `--out` or no supported files; `401` → bad API key; `404 Project not found` →

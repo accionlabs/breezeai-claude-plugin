@@ -110,9 +110,16 @@ for non-MCP consumers:
 - `/breeze:generate-code` in **ticket mode** (reads a ticket's saved Scope Analysis from
   `GET /ticket-items`).
 
-These skills prompt for the key on-demand and point the user at
-`<uiBaseUrl>/mcp/generate/key`. MCP-only and manual-upload workflows never need
-a key.
+**Where the key is found** (every script, via `skills/shared/breeze_key.py`): env `BREEZE_API_KEY`, then
+`apiKey` in the nearest `.breeze.json` from the current folder up, then `~/.breeze.json` (on WSL also the Windows
+profile's, when exactly one profile has one). Check it with
+`python3 <plugin root>/skills/shared/breeze_key.py check --verify` — it says where the key came from and whether
+the server accepts it, never the key itself.
+
+**When to ask:** a skill that will need the key checks it **before it creates anything** (a project, a plan, a
+repo connection, an upload) and asks then — orchestrators (`/breeze:onboard-project`) in their preflight gate,
+even in autonomous mode. A single skill run on its own may ask when it reaches the write. Point the user at
+`<uiBaseUrl>/mcp/generate/key`. MCP-only and manual-upload workflows never need a key.
 
 ## Service URLs
 

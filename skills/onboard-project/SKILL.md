@@ -70,7 +70,7 @@ If the user is inside a repo, suggest creating a workspace folder next to it and
 | `status` (default when a plan exists and the user only asks) | Summary of every step + the next action; no changes |
 | `next` / `resume` (default when a plan exists and the user asks to continue) | Runs from the first step that is not `done` |
 | `rerun <step-id>` | Marks that step and the steps that depend on it `pending`, then resumes |
-| `--autonomous` (with any of the above) | No questions: every gate is decided by the skill and logged. Saved in the plan, so `resume` keeps the same mode unless the user passes `--interactive` |
+| `--autonomous` (with any of the above) | No questions except a missing or refused API key at G0: every other gate is decided by the skill and logged. Saved in the plan, so `resume` keeps the same mode unless the user passes `--interactive` |
 
 ## Interactive vs autonomous
 
@@ -79,6 +79,7 @@ places the run stops for the user; between gates it runs on its own in both mode
 
 | Gate | When | Interactive: show and ask | Autonomous: decide and log |
 |---|---|---|---|
+| **G0 Preflight** | P0, before any project, plan or upload is created | Everything P0 found missing or unsupported, in one message: API key (and where it was looked for), MCP server, unsupported stacks, parser not ready. Ask once: fix now / go ahead without (manual upload, skipped units) / stop | **Asks this one question too when the API key is missing or refused** — a run without a key can only hand the user files to upload by hand, which no default can decide. Everything else (unsupported stacks, parser not ready) is decided and logged |
 | **G1 Repos** | P1, after discovery / local scan | Repos found, grouped; which are suggested for skipping (archived, forks, empty, inactive > N months, unsupported language) and why. Ask: in scope / skip / change N | Take the suggestions; N = 24 months |
 | **G2 Ignore patterns** | P1, after file lists | One table per batch: repo · files kept · excluded · biggest exclusions (vendored libs, generated code, build output). Ask: accept / edit a repo / accept all | Accept the proposals |
 | **G3 Git integration** | P1, before connecting | Mode (git link vs local), provider and branch per repo, and that Breeze will **store the token** on each connected repo for later syncs. Ask for approval, then collect the token (below) | Git link when every repo has a reachable remote and a token is already available (env, CLI login or token file); otherwise local. **Never** prompts for a token — repos needing one are marked `blocked: token` and reported |
@@ -185,10 +186,32 @@ gate or a missing input). The log gets one line per transition:
 
 ## P0 — Preflight
 
-Record results in the plan; stop only on hard failures.
+Run every check below **before** creating a project, a plan or any upload, then show what is missing in ONE
+message (gate **G0**). Record each result in the plan once it exists. Nothing found here may wait until the step
+that needs it: on 9 Dec 2026 a missing key was noted in passing, a project was created, and the run then stopped at
+the upload step to ask for it.
 
-- **Project context:** `Call_Get_Project_Details_` (per `CLAUDE.md` Step 4).
-- **API key** present (`BREEZE_API_KEY` or `.breeze.json`) — needed by onboarding and REST upserts.
+- **API key** (needed by code upload, git link, sync-nodes writes and the join): run
+  `python3 <plugin root>/skills/shared/breeze_key.py check --verify [--project <uuid>]`. It looks in
+  `BREEZE_API_KEY`, then `.breeze.json` in this folder and every parent folder, then `~/.breeze.json` (on WSL also
+  the Windows profile's), and prints where it found one — never the key. `"found": false` or `"verified": false`
+  → **G0 asks** (in both modes): point to an existing key file, create one (the silent prompt below), or go on in
+  manual-upload mode (P1 hands over `.ndjson.gz` files; graph writes that need the key are skipped and listed).
+  Never create a project in autonomous mode with no working key unless the user chose manual upload.
+  Silent prompt the user can run (`!` prefix), so the key never appears in the chat:
+  `! read -rs K && python3 -c 'import json,os,sys;p=".breeze.json";d=json.load(open(p)) if os.path.exists(p) else {};d["apiKey"]=sys.argv[1];json.dump(d,open(p,"w"),indent=2)' "$K"`
+- **Project context:** `Call_Get_Project_Details_` (per `CLAUDE.md` Step 4); when a project still has to be
+  created, create it only after G0.
+- **Stack support:** list each source's main languages and file kinds (extensions, manifests) and compare them
+  with the parser's languages (`breezeai-cog capabilities`, below) and the routing table in P2. Name what will
+  not reach any graph **now** (e.g. a Salesforce org export: Apex and LWC may parse, but Flows, agent definitions,
+  objects, layouts and permission sets have no generator — offer `/breeze:onboard-documents` for them), not after
+  the project exists.
+- **Parser ready (local mode):** start `scripts/cog_wheel.py` of `/breeze:onboard-repository` **in the background**
+  during P0, then `uvx --python 3.12 --from <wheel> breezeai-cog capabilities` (Step 5 there). The wheel download
+  resumes after stalls and is cached for later runs; the first `uvx` run may still download Python 3.12. The
+  `languages` answer feeds the stack check; a download that has not finished by G0 is reported there with its
+  progress (keep waiting / git link instead / manual upload), never discovered mid-upload.
 - **Sub-agent graph access:** the generation sub-agents call Breeze MCP tools by the plugin server name
   (`mcp__plugin_breeze_breeze-mcp__*`). If that server is not connected (e.g. Breeze is configured under
   another name), the sub-agents silently run without graph tools: no live dedup, no code-graph lookups,
@@ -204,6 +227,9 @@ Record results in the plan; stop only on hard failures.
   payload over REST. Record which steps use the fallback.
 - **Missing inputs to flag now:** no UI code (design will be skipped); no DDL / migrations (schema will
   be derived from ORM mappings or missing); unsupported languages; pipelines/IaC not in any repo.
+- **G0:** one message with every finding above, grouped: blocking (no key, MCP server not reachable), will be
+  skipped (unsupported stacks, missing inputs), slow (parser still downloading). Interactive: ask once. Autonomous:
+  ask only for the blocking ones; log the rest as `gate G0`.
 - **Documents (optional, P1b):** if the user has specs, BRDs, runbooks, Confluence pages or Jira
   epics, run `/breeze:onboard-documents` on them. To have them only searchable (no graphs built from
   them), use its `--upload-only` mode. Record them in the plan so `analyze-functional` and
