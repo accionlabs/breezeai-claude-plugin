@@ -11,7 +11,7 @@ description: >
   gaps. Resumable: state in `.breeze/documents/plan.json`. Use when: "onboard documents", "build graphs
   from these specs / stories / BRD", "import this Confluence space", "generate the graph from Jira
   epic X", "upload requirement documents", "greenfield project from documents", "re-sync changed pages".
-argument-hint: "[folder | files | Confluence space/page URL | Jira JQL/epic/project | URLs] [--upload-only] [--auto-apply] [--autonomous] [--project <uuid>]"
+argument-hint: "[folder | files | Confluence space/page URL | Jira JQL/epic/project | URLs] [--upload-only] [--auto-apply | --review] [--autonomous] [--project <uuid>]"
 ---
 
 ## What this skill does
@@ -53,7 +53,7 @@ Project-bound: resolve the project per `CLAUDE.md` at the plugin root and announ
 | Gate | Interactive: show and ask | `--autonomous` |
 |---|---|---|
 | **G1 Readiness** (Step 2) | The hints, grouped; the user goes ahead, or fixes the documents they think worth it | Go ahead; summary documents stay excluded |
-| **G2 Plan** (Step 3) | Order, graphs per document, exclusions, splits, `auto_apply` | Take the suggestions; `auto_apply` only if `--auto-apply` was given |
+| **G2 Plan** (Step 3) | Order, graphs per document, exclusions, splits, `auto_apply` | Take the suggestions; `auto_apply=true` unless `--review` was given |
 | **G3 Re-runs** (Step 6) | The gaps found and the documents to re-run | Re-run each gap once |
 
 Record every decision in the plan (`set <key> note=...`).
@@ -124,8 +124,11 @@ lowered the reference run's scores (see "Expected results").
 - **Exclusions** and **splits** from Step 2.
 
 Change anything with `set` (e.g. `set INS-405-quote.md 'graphs=["functional","architecture"]'`, or
-`order=5`). Ask about `auto_apply` (gate **G2**): `false` (default) leaves each run in review for approval
-in the Breeze UI; `true` writes the changes directly, which suits a new project built from many documents.
+`order=5`). Ask about `auto_apply` (gate **G2**): `false` leaves each run in review for approval in the
+Breeze UI; `true` writes the changes directly, which suits a new project built from many documents.
+Interactive: ask, `false` unless the user says yes (or `--auto-apply` was given). `--autonomous`: `true`,
+since nobody is there to approve each run and each document's nodes should be in the graph
+before the next one runs; `--review` keeps the runs in review instead.
 With `--upload-only`, stop after Step 4: the documents become searchable (`Search_Documents`) and no graphs
 are built.
 
