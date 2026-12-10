@@ -30,7 +30,8 @@ without "id" is created (reused if an identical name exists under the same paren
 top-level keys finish the change in the same transaction:
   "deletes":  [{"label": "Scenario", "id": "<id>", "reason": "..."}]   -> delete ops
   "extraOps": [ready sync-nodes ops]                                    -> e.g. a "move" (links + unlink) to a new parent
-An "update" op never changes a node's parent (the server ignores its links): use "move" for that. `ops` sends a ready {"nodes": [...]} body (architecture) with the same retry,
+An "update" op ADDS the links it carries (e.g. a Page's new Steps, a Component's new Actions) and never removes
+one, so it never changes a node's parent: use "move" for that ("move" needs a non-empty "unlink"). `ops` sends a ready {"nodes": [...]} body (architecture) with the same retry,
 batchId and reuse defaults.
 
 Auth: env BREEZE_API_KEY, else apiKey in the nearest .breeze.json. API base: --api-base, env

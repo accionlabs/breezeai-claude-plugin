@@ -2,16 +2,20 @@
 """Local index of a project's graphs for update-graph: which nodes describe which code files.
 
   graph_index.py export  --project <uuid> --out <dir> [--ontologies functional,design,architecture,schema]
+                         [--labels Step,Action,...]
   graph_index.py impact  --index <dir> --repo <git dir> --range <base>..<head> [--cite-prefix <name>]
   graph_index.py subtree --index <dir> --scenario <id> [--scenario <id> ...]
   graph_index.py repos   --project <uuid>
   graph_index.py ontology-commit --project <uuid> --repo-id <code ontology _id> --commit <40-char sha>
+  graph_index.py verify  --before <index dir> --after <index dir> [--payload <kind>:<file> ...]
 
 export   Pages every node of the chosen ontologies through the REST label endpoints (the MCP "complete
          graph" tools cap silently) and resolves every citation id to its file. Writes <dir>/nodes.json
          ({label: [node...]}), <dir>/citations.json ({id: reference}) and <dir>/by_file.json
          ({file: [{label, id}]}). `schema` pages the DDL / ES / NoSQL / graph-DB nodes of every DataLake
          (GET /db-ontology/<dataLakeId>/<label>); each such node gets "dataLakeId".
+         --labels keeps only those labels (e.g. `--ontologies functional,design --labels Step,Action,Flow,Page,
+         Component,UserJourney` after a write): a few minutes less than the whole graph on a large project.
 impact   Lists the files changed in <range> (git diff --name-status, renames followed) and, for each,
          the nodes that cite it, grouped by Scenario / design UserJourney / architecture node. Files
          with no citing node are listed as "uncovered" (new code, or code the graph never cited).
@@ -27,6 +31,11 @@ ontology-commit
          Records that the derived graphs (functional, design, architecture) of a repo now reflect <commit>:
          PATCH /code-ontology/<id>/ontology-commit. No MCP tool sets it. Project OWNER / ADMIN only; the SHA
          must be on the repo's branch (the tip or an ancestor of it). Prints {status, ontologyCommitId}.
+verify   After Phase 6: compares the run's index (--before) with an export taken after the writes (--after) against
+         the payloads that were written (--payload functional:<f> | design:<f> | ops:<f>, repeatable, in write order). Reports
+         deleted nodes still present, updated text fields that differ from what was sent, and every NEW step /
+         action of a scenario that has a design journey but is linked by no Flow / Page (step) or Component
+         (action): a design write that dropped its links. Prints JSON; exit 1 when anything is reported.
 subtree  Prints the existing functional subtree of the given scenarios as a payload
          ({"personas":[...]}) where every node carries its "id" and its parents carry "_context": true:
          the input an update agent edits into the after state (see sync_nodes.py).
@@ -51,8 +60,8 @@ LABELS = {
     "functional": ("/functional-graph/{p}/{L}", ["Persona", "Outcome", "Scenario", "Step", "Action", "Api"]),
     "design": ("/design-ontology-graph/{p}/{L}", ["UserJourney", "Flow", "Page", "Component"]),
     "architecture": ("/architectural-graph/{p}/{L}", ["UserExperience", "ApiGateway", "Services", "Agents",
-                                                       "EventQueue", "DataLake", "ObservabilityMonitoring",
-                                                       "Infrastructure"]),
+                                                       "EventQueue", "EventTopic", "DataLake",
+                                                       "ObservabilityMonitoring", "Infrastructure"]),
 }
 # Schema nodes hang off a DataLake (an architecture node) and are read per DataLake.
 SCHEMA_LABELS = ["DDLTable", "DDLColumn", "DDLConstraint", "DDLIndex", "DDLView", "DDLProcedure", "DDLSequence",
@@ -113,11 +122,12 @@ def export(a):
     unknown = [o for o in onts if o not in LABELS and o != "schema"]
     if unknown:
         sys.exit(f"unknown ontology {unknown}; choose from {sorted(LABELS) + ['schema']}")
+    keep = {x.strip() for x in (a.labels or "").split(",") if x.strip()}
     jobs = []
     for ont in onts:
         if ont in LABELS:
             tmpl, labels = LABELS[ont]
-            jobs += [(L, tmpl.format(p=project, L=L)) for L in labels]
+            jobs += [(L, tmpl.format(p=project, L=L)) for L in labels if not keep or L in keep]
     if "schema" in onts and "architecture" not in onts:   # schema is read per DataLake
         jobs.append(("DataLake", LABELS["architecture"][0].format(p=project, L="DataLake")))
 
@@ -128,7 +138,8 @@ def export(a):
             print(f"{label}: {len(d)}", file=sys.stderr)
     if "schema" in onts:
         lakes = [n["id"] for n in nodes.get("DataLake", [])]
-        sjobs = [(L, lake, f"/db-ontology/{lake}/{L}?projectUuid={project}") for lake in lakes for L in SCHEMA_LABELS]
+        sjobs = [(L, lake, f"/db-ontology/{lake}/{L}?projectUuid={project}") for lake in lakes for L in SCHEMA_LABELS
+                 if not keep or L in keep]
 
         def lake_page(job):
             label, lake, path = job
@@ -195,6 +206,67 @@ def ontology_commit(a):
         out["message"] = str(body.get("message", body) if isinstance(body, dict) else body)[:300]
     print(json.dumps(out))
     sys.exit(0 if st == 200 else 1)
+
+
+def as_list(v):
+    """stepIds / actionIds / pageIds come back as a list or as its Python-repr string."""
+    if isinstance(v, list):
+        return v
+    if isinstance(v, str) and v.startswith("["):
+        try:
+            return json.loads(v.replace("'", '"'))
+        except ValueError:
+            return []
+    return []
+
+
+def verify(a):
+    before = json.load(open(os.path.join(a.before, "nodes.json")))
+    after = json.load(open(os.path.join(a.after, "nodes.json")))
+    was = {n["id"] for lst in before.values() for n in lst}
+    now = {n["id"]: n for lst in after.values() for n in lst}
+    ops = []
+    for spec in a.payload:
+        kind, _, path = spec.partition(":")
+        src = json.load(open(path))
+        if kind == "functional":
+            body = src.get("payload", src)
+            ops += sn.functional_ops(body) + sn.tail_ops(body)
+        elif kind == "design":
+            body = src.get("data", src.get("payload", src))
+            ops += sn.design_ops(body) + sn.tail_ops(body)
+        else:
+            ops += sn.ready_ops(src)
+    report = {"payloadOps": len(ops), "deletesStillPresent": [], "updatesNotApplied": [], "unlinkedNew": []}
+    last = {}   # (label, id, field) -> value: payloads in write order, so a later update of a field wins
+    for op in ops:
+        if op["op"] == "delete" and op["ref"] in now:
+            report["deletesStillPresent"].append({"label": op["label"], "id": op["ref"]})
+        if op["op"] == "update":
+            for k, v in (op.get("set") or {}).items():
+                if isinstance(v, str):
+                    last[(op["label"], op["ref"], k)] = v
+    for (label, ref, k), v in last.items():
+        n = now.get(ref)
+        if n is not None and k in n and n[k] != v:
+            report["updatesNotApplied"].append({"label": label, "id": ref, "field": k})
+    # design coverage of new functional nodes (only when the after export has both sides)
+    if after.get("Step") and after.get("UserJourney") is not None:
+        steps = {n["id"]: n for n in after.get("Step", [])}
+        designed = {u.get("scenarioId") for u in after.get("UserJourney", [])}
+        linked_steps = {s for L in ("Flow", "Page") for n in after.get(L, []) for s in as_list(n.get("stepIds"))}
+        linked_actions = {x for n in after.get("Component", []) for x in as_list(n.get("actionIds"))}
+        for n in after.get("Step", []):
+            if n["id"] not in was and n.get("scenarioId") in designed and n["id"] not in linked_steps:
+                report["unlinkedNew"].append({"label": "Step", "id": n["id"], "name": n.get("step")})
+        for n in after.get("Action", []):
+            sc = steps.get(n.get("stepId"), {}).get("scenarioId")
+            if n["id"] not in was and sc in designed and n["id"] not in linked_actions:
+                report["unlinkedNew"].append({"label": "Action", "id": n["id"], "name": n.get("action")})
+    report["newNodes"] = sum(1 for i in now if i not in was)
+    report["ok"] = not (report["deletesStillPresent"] or report["updatesNotApplied"] or report["unlinkedNew"])
+    print(json.dumps(report, indent=1, ensure_ascii=False))
+    sys.exit(0 if report["ok"] else 1)
 
 
 def load_index(d):
@@ -327,6 +399,7 @@ def main():
     e.add_argument("--api-base")
     e.add_argument("--ontologies", default="functional,design,architecture",
                    help="comma list of functional, design, architecture, schema")
+    e.add_argument("--labels", help="comma list: export only these labels of the chosen ontologies")
     i = sub.add_parser("impact")
     i.add_argument("--index", required=True)
     i.add_argument("--repo", required=True)
@@ -348,8 +421,12 @@ def main():
     o.add_argument("--api-base")
     o.add_argument("--repo-id", type=int, required=True, help="the repo's _id from Call_List_Repositories_")
     o.add_argument("--commit", required=True, help="full 40-character SHA the graphs now reflect")
+    v = sub.add_parser("verify")
+    v.add_argument("--before", required=True, help="the run's index (Phase 2)")
+    v.add_argument("--after", required=True, help="an export taken after the writes")
+    v.add_argument("--payload", action="append", default=[], help="<functional|design|ops>:<file>, repeatable")
     a = ap.parse_args()
-    {"export": export, "impact": impact, "subtree": subtree, "repos": repos,
+    {"verify": verify, "export": export, "impact": impact, "subtree": subtree, "repos": repos,
      "ontology-commit": ontology_commit}[a.cmd](a)
 
 

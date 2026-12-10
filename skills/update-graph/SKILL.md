@@ -195,15 +195,36 @@ into it:
   in the index list them);
 - the payload holds only the branches that change: untouched siblings may be left out entirely; anchors are the
   ancestors on the path to a change.
+- **one persona per payload** (`validate.py schema` allows one): when an EP's scenarios span several personas the
+  agent writes `payload.<persona-slug>.json` per persona next to `OUTPUT_PATH`. Dry-run and write every file; drop
+  exact duplicates (an agent may also copy one of them to `payload.json`).
+
+**Mechanical edits need no agent.** A text-only change (a renamed env var, a page size, a removed operator, a
+dropped vendor) and a delete of nodes whose route / handler is gone are written as a ready `ops` file
+(`{"nodes":[{"op":"update","label","ref","set":{<field>: <full new value>}}]}`, `{"op":"delete",...}`) per unit.
+`set` replaces the whole field, so build the new value from the node's current text in the index. When two units
+edit the same node, the later one must start from the earlier one's result (merge order), not from the index —
+otherwise the second write silently undoes the first.
 
 Embeddings: the server re-queues embeddings for every updated node, so changed text and urls are searchable again
 after the write. Validate with `validate.py` as usual — it detects an update payload (ids / `_context` /
 `deletes`) and checks only the changed and new nodes.
 
-**Design** (`design` chosen, UI units only) — `breeze:design-from-ui-structuring-agent` per affected outcome with
-`MODE: update`, the existing journeys/flows/pages/components of its scenarios (from the index, ids kept), and the
-functional changes of this unit (new step/action ids are known after the functional write, so design runs after
-the unit's functional write in Phase 6 when it needs them).
+**Design** (`design` chosen, UI units only) — `breeze:design-from-ui-structuring-agent` with `MODE: update`, per
+UI unit (a large unit split into jobs of ~20 scenarios, grouped by outcome). It needs the ids of the steps and
+actions the functional write creates, so it runs **after** the functional write:
+
+1. `graph_index.py export --ontologies functional --labels Scenario,Step,Action --out <run>/index-after` — the new
+   ids are the ones not in the run's index.
+2. Per job, give the agent `SCENARIOS_FILE` (the scenarios after the write, steps and actions with ids and an
+   `isNew` flag), `EXISTING_DESIGN` (each existing journey of those scenarios with its flows, pages and components,
+   ids kept) and `DESIGN_CHANGES` (the unit's design rows from `impact.json`). It then: updates only the fields now
+   wrong; links each new step to the Flow / Page that shows it and each new action to the Component that performs
+   it (an `update` op with `links` adds them); creates a journey only for a new scenario; reuses components by name
+   (a component several jobs create — e.g. one shared dialog — is created once and reused by the others).
+3. Deleting a scenario deletes its UserJourney (server cascade): do not list those journeys as deletes.
+
+Then dry-run, show the design plan (Phase 5) and write it like the other ontologies.
 
 **Architecture** — follow `generate-architecture` Phase 2–7 for the changed services only: propose
 `update` (changed keys only) / `create` / `delete` ops for the 8-layer nodes, against the index's architecture
@@ -246,8 +267,21 @@ RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops        <unit>
 - One unit = one batch per ontology: keeps each request well under the 60 s load-balancer limit. A unit with more
   than ~400 ops is split by entry point.
 - Pace writes (~3 s between units) and back off on 5xx; never run units of the same project in parallel.
-- Verify: re-read the touched scenarios (`Get_all_steps_actions_for_a_scenario_id`) and check the new / updated
-  nodes are there and the deleted ones are gone.
+- Verify: export the touched labels again and compare them with the run's index and the payloads written:
+
+  ```bash
+  python3 <pluginRoot>/skills/update-graph/scripts/graph_index.py export --project <uuid> --out <run>/index-after \
+    --ontologies functional,design --labels Scenario,Step,Action,UserJourney,Flow,Page,Component
+  python3 <pluginRoot>/skills/update-graph/scripts/graph_index.py verify --before <run>/index --after <run>/index-after \
+    --payload functional:<file> --payload design:<file> --payload ops:<file> ...   # in write order
+  ```
+
+  It reports deleted nodes still present, updated fields that differ from the last value sent, and new steps /
+  actions of designed scenarios that no Flow / Page / Component links. Fix what it lists (re-send the unit, or an
+  `update` op with the missing `links`) before moving `ontologyCommitId`. For a handful of scenarios,
+  `Get_all_steps_actions_for_a_scenario_id` is enough.
+- A 502 / 503 / 504 from the load balancer ("failure to get a peer from the ring-balancer") is transient:
+  `sync_nodes.py` retries it; a script of your own should retry it too (the batchId makes a resend safe).
 - After the last unit of a repo succeeds, set `state.json[repo][ontology] = head` for every ontology written, and
   for every chosen ontology whose units were all skipped (the graph already matches `head`).
 - **`ontologyCommitId`** (server-side, one per repo, read by the UI and by the code diff document flow as "the
@@ -268,7 +302,8 @@ RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops        <unit>
 ## Phase 7 — Report
 
 Per repo: range and where its start came from, code-graph re-sync (`commitId` old → new, or "already at head"),
-units reviewed / skipped / written, nodes created / updated / deleted per ontology, the review list (deletions
+units reviewed / skipped / written, nodes created / updated / deleted per ontology, the `verify` result, the review
+list (deletions
 not applied, uncovered files that hold no EP), failures with their problem message, `ontologyCommitId` old → new
 (or why it was not moved), and the next `--from last` start point.
 
