@@ -18,23 +18,27 @@ This skill is project-bound — it needs a `projectUuid`. Resolve it per `CLAUDE
 `--project <name|uuid>` flag, a bare UUID, or a natural-language project hint in the prompt → otherwise the
 `projectUuid` in `.breeze.json`. A per-invocation override applies to that invocation only and must NOT mutate
 `.breeze.json`. Announce `Project: <name> (<uuid>)` on the first response line and load the project context.
-Writes go through REST sync-nodes and need the API key (env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`;
-never print it).
+Reads go through the Breeze MCP tools wherever one exists. The index export, the sync-nodes writes and the
+`ontologyCommitId` update have no MCP tool and use REST with the API key (env `BREEZE_API_KEY`, else `apiKey` in
+`.breeze.json`; never print it). The key must belong to the same Breeze deployment as the MCP server: a
+`.breeze.json` written for another project or deployment carries a key that answers 401 there (Phase 0 checks).
 
 ## What it does
 
 ```
-Phase 0  inputs: repos, range per repo, ontologies, mode            → .breeze/update-graph/run-<ts>/
+Phase 0  inputs: repos, freshness (MCP), key check, code-graph re-sync, range per repo, ontologies, mode
+                                                                    → .breeze/update-graph/run-<ts>/
 Phase 1  units of work: one unit per merged PR (or per commit group); skip non-functional ones
 Phase 2  graph index: export the project's graphs once + who cites which file   (graph_index.py export)
 Phase 3  impact per unit: changed files → existing nodes + changed entry points   (graph_index.py impact)
 Phase 4  regenerate per ontology, only what the unit touched (sub-agents, update mode)
 Phase 5  plan: dry-run every unit, show create / update / delete per ontology → approve (gate)
-Phase 6  write: one sync-nodes transaction per unit, in merge order; verify; record state
+Phase 6  write: one sync-nodes transaction per unit, in merge order; verify; record state + ontologyCommitId
 Phase 7  report
 ```
 
-Scripts (stdlib Python): `<pluginRoot>/skills/update-graph/scripts/graph_index.py` (index, impact, subtree) and
+Scripts (stdlib Python): `<pluginRoot>/skills/update-graph/scripts/graph_index.py` (export, impact, subtree, repos,
+ontology-commit) and
 `<pluginRoot>/skills/shared/sync/sync_nodes.py` (the write). Everything is recorded under
 `.breeze/update-graph/` in the workspace: `state.json` (last synced commit per repo and ontology), `log.jsonl`
 (one line per unit and decision), and one folder per run holding the index, the impact files, the payloads and
@@ -45,15 +49,66 @@ from the first one; a resent unit replays (same `batchId`) or reuses, it never w
 
 | Flag | Meaning | Default |
 |---|---|---|
-| `--from` | `PR#[,PR#…]` (merged PRs, read with `gh`/`git log --merges`), `base..head` commit range, `since:<date or commit>`, or `last` (from `state.json`) | `last`; ask if there is no state |
+| `--from` | `PR#[,PR#…]` (merged PRs, read with `gh`/`git log --merges`), `base..head` commit range, `since:<date or commit>`, or `last` (see "Start point" below) | `last` |
 | `--repo <path>` | repo checkout(s) to read; repeatable. Each must be indexed in the project's code graph (`Call_List_Repositories_`) | the current repo |
 | `--ontologies` | any of `functional`, `design`, `architecture`, `schema` | every ontology the project already has nodes in |
 | `--dry-run` | stop after Phase 5 (plan only) | off |
 | `--autonomous` | take the gates' recommended answers and log them | off |
 | `--prune` | allow deletes (removed features); without it deletions are listed for review | on in interactive mode after the plan gate, off in `--autonomous` |
 
-The code graph must be at or after `head` for each repo (re-sync it with `/breeze:onboard-repository` → Re-sync
-if `commitId` is older): the regeneration agents read the code graph and the checkout.
+## Phase 0 — Inputs, freshness, key, re-sync
+
+**Freshness (MCP).** Read both once, at the start:
+
+- `Call_Get_Project_Details_(uuid)` → `ontologyUpdatedAt`: per ontology (`functional`, `design`, `architecture`,
+  `dataLake`) when it was last written, by whom and through what (`source`: sync-nodes, ui, import, …), and
+  `nodeCounts.byLabel` (which ontologies the project has nodes in: the default `--ontologies`).
+- `Call_List_Repositories_(projectUuid)` → per repo: `_id`, `name`, `gitBranch`, `repoUrl`, `commitId` (the code
+  graph's commit), `ontologyCommitId` (the commit the functional / design / architecture graphs were last synced
+  to; `null` = never recorded) and `fileGraphStatus`.
+  An older MCP server leaves the `ontologyCommitId` field out (absent, not `null`): then read it with
+  `graph_index.py repos --project <uuid>` (REST, same rows).
+
+Map each `--repo` checkout to its row by remote URL (`git remote get-url origin` vs `repoUrl`) or folder name.
+`head` for a repo is `origin/<gitBranch>` after `git fetch origin <gitBranch>`, not the local branch: the checkout
+may sit on a feature branch with uncommitted work. Never switch or reset it; when the regeneration agents need the
+tree at `head`, give them `git archive origin/<gitBranch> | tar -x -C <run>/heads/<repo>` (or a detached
+`git worktree add`) instead.
+
+**Start point (`--from last`)**, per repo, first that applies:
+
+1. `ontologyCommitId` from the server, when it is an ancestor of `head` (`git merge-base --is-ancestor`).
+2. `state.json[repo]`: the oldest commit over the chosen ontologies (an ontology missing from it means its range
+   starts earlier: use the next rule for it).
+3. `since:<time>` from `ontologyUpdatedAt`: the oldest `at` over the chosen ontologies, minus a margin of a few
+   hours (a graph build reads code that merged before it finished). Say that this start is time-based and an
+   estimate; units the graph already reflects fall out as "skip: graph already says this" in Phase 3.
+4. None of these → ask (interactive) or stop with the reason (`--autonomous`).
+
+Show the chosen start per repo with its source (`ontologyCommitId` / `state.json` / `ontologyUpdatedAt` / asked)
+and the number of merged units in range. A repo with no commits in range is reported "up to date".
+
+**Key check.** Before the first REST call run `graph_index.py repos --project <uuid>` once. A 401 / 403 means the key
+is for another deployment or project: ask for one from `<uiBaseUrl>/mcp/generate/key` and pass it as
+`BREEZE_API_KEY` for this run. Do not write it into a `.breeze.json` that belongs to another project.
+
+**Code-graph re-sync (MCP).** The regeneration agents read the code graph and the code at `head`, so each repo's
+`commitId` must equal `head` (or be a descendant of it). For every repo behind:
+
+1. `Manage_Repository(projectUuid, action="retry", repositoryId=<_id>)`: it answers
+   `Sync started … <old> -> <new>`. Check `<new>` is `head` (a different value means the branch moved again or
+   `gitBranch` is not the branch you fetched: stop and say so).
+2. Poll `Call_List_Repositories_` (every ~60 s, use a Monitor / wakeup, not a sleep loop) until the repo's
+   `fileGraphStatus` is `active` and `commitId` is `head`. `started` / `node_creation` / `relationship_creation`
+   / `creating_embeddings` / `metadata_addition` = still working; `error` → report `statusMessage` / `failedStep`
+   and retry once; no `progressAt` change for 30 min = stalled → retry once.
+3. Phases 1–3 need only git and the index: run them while the re-sync runs; start Phase 4 for a repo only when it is
+   `active` at `head`.
+
+A repo without `repoUrl` was uploaded, not git-linked: `Manage_Repository` cannot re-sync it. Ask the user to
+re-upload it with `/breeze:onboard-repository` (local mode) or accept a stale code graph (the agents then rely on
+the checkout only; say so in the report). Without the MCP server, `/breeze:onboard-repository`'s
+`git_onboard.py sync --only <key>` does the same over REST.
 
 ## Phase 1 — Units of work
 
@@ -74,7 +129,9 @@ python3 <pluginRoot>/skills/update-graph/scripts/graph_index.py export --project
 ```
 
 Pages every node through the REST label endpoints (never the MCP "complete graph" tools — they cap silently) and
-resolves every citation to its file. On a large project this takes minutes; reuse the index for every unit of the
+resolves every citation to its file. `schema` reads the DDL / ES / NoSQL / graph-DB nodes of every DataLake
+(`/db-ontology/<dataLakeId>/<label>`); each carries `dataLakeId`. Check the exit code (do not pipe the command
+into `tail` and lose it): an export that fails leaves an empty index, and every file then looks `uncovered`. On a large project this takes minutes; reuse the index for every unit of the
 run, and re-export only between runs.
 
 ## Phase 3 — Impact per unit
@@ -191,13 +248,29 @@ RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops        <unit>
 - Pace writes (~3 s between units) and back off on 5xx; never run units of the same project in parallel.
 - Verify: re-read the touched scenarios (`Get_all_steps_actions_for_a_scenario_id`) and check the new / updated
   nodes are there and the deleted ones are gone.
-- After the last unit of a repo succeeds, set `state.json[repo][ontology] = head`.
+- After the last unit of a repo succeeds, set `state.json[repo][ontology] = head` for every ontology written, and
+  for every chosen ontology whose units were all skipped (the graph already matches `head`).
+- **`ontologyCommitId`** (server-side, one per repo, read by the UI and by the code diff document flow as "the
+  graphs reflect the code up to here"): move it to `head` only when, for that repo, every ontology the project has
+  nodes in was in scope and is now at `head` (written or nothing to change). There is no MCP tool for it:
+
+  ```bash
+  python3 <pluginRoot>/skills/update-graph/scripts/graph_index.py ontology-commit --project <uuid> \
+    --repo-id <_id from Call_List_Repositories_> --commit "$(git -C <repo> rev-parse origin/<gitBranch>)"
+  ```
+
+  It needs a project OWNER / ADMIN key, and the full 40-character SHA, which must be on the repo's branch. Then
+  confirm with `Call_List_Repositories_` that the row shows it. If only some ontologies were updated (e.g.
+  `--ontologies functional`), leave `ontologyCommitId` where it is: moving it would mark the others current too.
+  The partial progress is kept in `state.json`. A 403 → report it and the command to run with an owner key.
+  `--dry-run` never moves it.
 
 ## Phase 7 — Report
 
-Per repo: range, units reviewed / skipped / written, nodes created / updated / deleted per ontology, the review
-list (deletions not applied, uncovered files that hold no EP), failures with their problem message, and the next
-`--from last` start point.
+Per repo: range and where its start came from, code-graph re-sync (`commitId` old → new, or "already at head"),
+units reviewed / skipped / written, nodes created / updated / deleted per ontology, the review list (deletions
+not applied, uncovered files that hold no EP), failures with their problem message, `ontologyCommitId` old → new
+(or why it was not moved), and the next `--from last` start point.
 
 ## Rules
 

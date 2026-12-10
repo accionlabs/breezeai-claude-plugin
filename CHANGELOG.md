@@ -10,6 +10,31 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.20.0] — 2026-12-10
+
+### Added
+- `/breeze:update-graph` Phase 0 reads the project's freshness through MCP: `ontologyUpdatedAt` per ontology
+  (`Call_Get_Project_Details_`) and each repo's `commitId` / `ontologyCommitId` (`Call_List_Repositories_`).
+  `--from last` now starts from the server's `ontologyCommitId`, then `state.json`, then `ontologyUpdatedAt`
+  (time-based, said so), and only then asks — a run on a new machine no longer starts blind.
+- The skill re-syncs a code graph that is behind `head` itself, through MCP `Manage_Repository action="retry"`,
+  and waits for `active` at `head` before regenerating that repo (git-only phases run meanwhile).
+- After a repo's units are written for every ontology the project has, the skill moves the repo's
+  `ontologyCommitId` to `head` (`graph_index.py ontology-commit` → `PATCH /code-ontology/<id>/ontology-commit`;
+  no MCP tool sets it). A partial run (some ontologies) leaves it and records progress in `state.json`.
+- `graph_index.py repos`: REST fallback for an older MCP server whose repo list has no `ontologyCommitId`.
+- A key check before the first REST call: a `.breeze.json` key from another deployment answers 401 there.
+- `head` is `origin/<gitBranch>`; the user's checkout (feature branch, uncommitted work) is never switched — the
+  agents read a `git archive` of `head`.
+
+### Fixed
+- `graph_index.py export --ontologies schema` crashed (`KeyError: 'schema'`) although the skill offered it. It now
+  pages the DDL / ES / NoSQL / graph-DB nodes of every DataLake (`/db-ontology/<dataLakeId>/<label>`).
+- `graph_index.py` paging stopped after the first page when a server caps `limit` below the 1000 asked for; it now
+  ends on an empty, shorter or repeated page.
+- `sync_nodes.get` reported every HTTP error as status 0, so a 401 / 403 / 404 was retried like a network error
+  (5 tries with back-off) before failing. It now returns the real status.
+
 ## [3.19.1] — 2026-12-10
 
 ### Changed

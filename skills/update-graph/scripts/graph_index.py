@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Local index of a project's graphs for update-graph: which nodes describe which code files.
 
-  graph_index.py export  --project <uuid> --out <dir> [--ontologies functional,design,architecture]
+  graph_index.py export  --project <uuid> --out <dir> [--ontologies functional,design,architecture,schema]
   graph_index.py impact  --index <dir> --repo <git dir> --range <base>..<head> [--cite-prefix <name>]
   graph_index.py subtree --index <dir> --scenario <id> [--scenario <id> ...]
+  graph_index.py repos   --project <uuid>
+  graph_index.py ontology-commit --project <uuid> --repo-id <code ontology _id> --commit <40-char sha>
 
 export   Pages every node of the chosen ontologies through the REST label endpoints (the MCP "complete
          graph" tools cap silently) and resolves every citation id to its file. Writes <dir>/nodes.json
          ({label: [node...]}), <dir>/citations.json ({id: reference}) and <dir>/by_file.json
-         ({file: [{label, id}]}).
+         ({file: [{label, id}]}). `schema` pages the DDL / ES / NoSQL / graph-DB nodes of every DataLake
+         (GET /db-ontology/<dataLakeId>/<label>); each such node gets "dataLakeId".
 impact   Lists the files changed in <range> (git diff --name-status, renames followed) and, for each,
          the nodes that cite it, grouped by Scenario / design UserJourney / architecture node. Files
          with no citing node are listed as "uncovered" (new code, or code the graph never cited).
@@ -17,6 +20,13 @@ impact   Lists the files changed in <range> (git diff --name-status, renames fol
          are flagged "shared": check their hunks before treating their scenarios as changed.
          --grep <regex> (repeatable): also list scenarios whose nodes NAME a removed / renamed identifier (env
          var, config key, route, error message) — text the citations cannot find.
+repos    REST fallback for the MCP Call_List_Repositories_ (prefer the MCP tool): one row per repo with
+         _id, name, gitBranch, repoUrl, commitId, ontologyCommitId, fileGraphStatus. Use it when the MCP
+         server is older and its answer has no ontologyCommitId field.
+ontology-commit
+         Records that the derived graphs (functional, design, architecture) of a repo now reflect <commit>:
+         PATCH /code-ontology/<id>/ontology-commit. No MCP tool sets it. Project OWNER / ADMIN only; the SHA
+         must be on the repo's branch (the tip or an ancestor of it). Prints {status, ontologyCommitId}.
 subtree  Prints the existing functional subtree of the given scenarios as a payload
          ({"personas":[...]}) where every node carries its "id" and its parents carry "_context": true:
          the input an update agent edits into the after state (see sync_nodes.py).
@@ -30,6 +40,8 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "sync"))
@@ -42,6 +54,10 @@ LABELS = {
                                                        "EventQueue", "DataLake", "ObservabilityMonitoring",
                                                        "Infrastructure"]),
 }
+# Schema nodes hang off a DataLake (an architecture node) and are read per DataLake.
+SCHEMA_LABELS = ["DDLTable", "DDLColumn", "DDLConstraint", "DDLIndex", "DDLView", "DDLProcedure", "DDLSequence",
+                 "ESIndex", "ESField", "ESAlias", "NoSQLCollection", "NoSQLField", "NoSQLIndex",
+                 "GraphNodeType", "GraphEdgeType", "GraphIndex"]
 NAME = {"Persona": "persona", "Outcome": "outcome", "Scenario": "scenario", "Step": "step", "Action": "action"}
 
 
@@ -65,31 +81,64 @@ def rows(resp):
     return [x for x in (d or []) if isinstance(x, dict) and x.get("id") is not None or isinstance(x, dict) and "_id" in x]
 
 
-def export(a):
-    key, base, cfg_project = sn.config()
-    base = (a.api_base or base).rstrip("/")
-    project = a.project or cfg_project
-    os.makedirs(a.out, exist_ok=True)
-    jobs = []
-    for ont in a.ontologies.split(","):
-        tmpl, labels = LABELS[ont.strip()]
-        jobs += [(L, tmpl.format(p=project, L=L)) for L in labels]
+def page_all(base, key, label, path, limit=1000):
+    """Every row of a paged list endpoint. A server may cap `limit` below what was asked, so a page shorter than
+    the one asked for does not end the list: it ends on an empty page, a page shorter than the first one, or a
+    page that repeats the previous one (a server that ignores `page`)."""
+    sep = "&" if "?" in path else "?"
+    out, pg, size, first_ids = [], 1, None, None
+    while True:
+        d = rows(get(base, key, f"{path}{sep}page={pg}&limit={limit}"))
+        ids = [x.get("id", x.get("_id")) for x in d[:3]]
+        if not d or ids == first_ids:
+            return label, out
+        out += d
+        size = size or len(d)
+        if len(d) < size:
+            return label, out
+        first_ids, pg = ids, pg + 1
 
-    def page_all(job):
-        label, path = job
-        out, pg = [], 1
-        while True:
-            d = rows(get(base, key, f"{path}?page={pg}&limit=1000"))
-            out += d
-            if len(d) < 1000:
-                return label, out
-            pg += 1
+
+def ctx(a):
+    key, base, cfg_project = sn.config()
+    if not key:
+        sys.exit("no API key: set BREEZE_API_KEY or apiKey in .breeze.json")
+    return key, (a.api_base or base).rstrip("/"), a.project or cfg_project
+
+
+def export(a):
+    key, base, project = ctx(a)
+    os.makedirs(a.out, exist_ok=True)
+    onts = [o.strip() for o in a.ontologies.split(",") if o.strip()]
+    unknown = [o for o in onts if o not in LABELS and o != "schema"]
+    if unknown:
+        sys.exit(f"unknown ontology {unknown}; choose from {sorted(LABELS) + ['schema']}")
+    jobs = []
+    for ont in onts:
+        if ont in LABELS:
+            tmpl, labels = LABELS[ont]
+            jobs += [(L, tmpl.format(p=project, L=L)) for L in labels]
+    if "schema" in onts and "architecture" not in onts:   # schema is read per DataLake
+        jobs.append(("DataLake", LABELS["architecture"][0].format(p=project, L="DataLake")))
 
     nodes = {}
     with ThreadPoolExecutor(3) as ex:          # the dev backend does not like more than a few readers
-        for label, d in ex.map(page_all, jobs):
+        for label, d in ex.map(lambda j: page_all(base, key, *j), jobs):
             nodes[label] = d
             print(f"{label}: {len(d)}", file=sys.stderr)
+    if "schema" in onts:
+        lakes = [n["id"] for n in nodes.get("DataLake", [])]
+        sjobs = [(L, lake, f"/db-ontology/{lake}/{L}?projectUuid={project}") for lake in lakes for L in SCHEMA_LABELS]
+
+        def lake_page(job):
+            label, lake, path = job
+            _, d = page_all(base, key, label, path, limit=500)
+            return label, [dict(n, dataLakeId=lake) for n in d]
+        with ThreadPoolExecutor(3) as ex:
+            for label, d in ex.map(lake_page, sjobs):
+                nodes.setdefault(label, []).extend(d)
+        for L in SCHEMA_LABELS:
+            print(f"{L}: {len(nodes.get(L, []))}", file=sys.stderr)
     ids = sorted({str(c) for d in nodes.values() for n in d for c in (n.get("citationRefs") or [])})
 
     def resolve(chunk):
@@ -112,6 +161,40 @@ def export(a):
     json.dump(by_file, open(os.path.join(a.out, "by_file.json"), "w"))
     print(json.dumps({"labels": {k: len(v) for k, v in nodes.items()}, "citations": len(cites),
                       "files": len(by_file)}))
+
+
+def repos(a):
+    key, base, project = ctx(a)
+    _, d = page_all(base, key, "repos", f"/code-ontology?filters[projectUuid][$eq]={project}", limit=100)
+    keep = ("_id", "name", "gitBranch", "repoUrl", "commitId", "ontologyCommitId", "fileGraphStatus", "progressAt")
+    print(json.dumps([{k: r.get(k) for k in keep} for r in d], indent=1))
+
+
+def ontology_commit(a):
+    key, base, project = ctx(a)
+    if not (len(a.commit) == 40 and all(c in "0123456789abcdef" for c in a.commit)):
+        sys.exit("--commit must be the full 40-character lowercase SHA (git rev-parse <ref>)")
+    url = f"{base}/code-ontology/{a.repo_id}/ontology-commit?projectUuid={project}"
+    data = json.dumps({"commitId": a.commit}).encode()
+    req = urllib.request.Request(url, data=data, method="PATCH",
+                                    headers={"api-key": key, "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            st, body = r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            st, body = e.code, json.loads(raw)
+        except Exception:
+            st, body = e.code, {"message": raw[:300].decode(errors="replace")}
+    except Exception as e:
+        st, body = 0, {"message": f"{type(e).__name__}: {e}"}
+    d = body.get("data", body) if isinstance(body, dict) else {}
+    out = {"status": st, "repoId": a.repo_id, "ontologyCommitId": (d or {}).get("ontologyCommitId")}
+    if st != 200:
+        out["message"] = str(body.get("message", body) if isinstance(body, dict) else body)[:300]
+    print(json.dumps(out))
+    sys.exit(0 if st == 200 else 1)
 
 
 def load_index(d):
@@ -242,7 +325,8 @@ def main():
     e.add_argument("--project")
     e.add_argument("--out", required=True)
     e.add_argument("--api-base")
-    e.add_argument("--ontologies", default="functional,design,architecture")
+    e.add_argument("--ontologies", default="functional,design,architecture",
+                   help="comma list of functional, design, architecture, schema")
     i = sub.add_parser("impact")
     i.add_argument("--index", required=True)
     i.add_argument("--repo", required=True)
@@ -256,8 +340,17 @@ def main():
     s = sub.add_parser("subtree")
     s.add_argument("--index", required=True)
     s.add_argument("--scenario", action="append", required=True)
+    r = sub.add_parser("repos")
+    r.add_argument("--project")
+    r.add_argument("--api-base")
+    o = sub.add_parser("ontology-commit")
+    o.add_argument("--project")
+    o.add_argument("--api-base")
+    o.add_argument("--repo-id", type=int, required=True, help="the repo's _id from Call_List_Repositories_")
+    o.add_argument("--commit", required=True, help="full 40-character SHA the graphs now reflect")
     a = ap.parse_args()
-    {"export": export, "impact": impact, "subtree": subtree}[a.cmd](a)
+    {"export": export, "impact": impact, "subtree": subtree, "repos": repos,
+     "ontology-commit": ontology_commit}[a.cmd](a)
 
 
 if __name__ == "__main__":

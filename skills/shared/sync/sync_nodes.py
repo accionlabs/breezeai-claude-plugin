@@ -338,7 +338,13 @@ def get(url, key, timeout=60):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read() or b"{}")
-    except Exception as e:
+    except urllib.error.HTTPError as e:  # keep the status: a 401 / 403 / 404 is not retried like a network error
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, {"message": raw[:500].decode(errors="replace")}
+    except Exception as e:  # timeout, connection reset
         return 0, {"message": f"{type(e).__name__}: {e}"}
 
 
