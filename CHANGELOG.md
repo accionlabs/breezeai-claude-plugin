@@ -10,6 +10,13 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.19.1] — 2026-12-10
+
+### Changed
+- `/breeze:onboard-documents --autonomous` now starts the runs with `auto_apply=true`: an autonomous run has
+  nobody to approve each run in the Breeze UI, and later documents build on the nodes earlier ones applied.
+  The new `--review` flag keeps the runs in review. Interactive runs still ask, and default to `false`.
+
 ## [3.19.0] — 2026-12-09
 
 ### Added
