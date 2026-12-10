@@ -109,6 +109,10 @@ for non-MCP consumers:
   duplicate;
 - `/breeze:generate-code` in **ticket mode** (reads a ticket's saved Scope Analysis from
   `GET /ticket-items`).
+- `/breeze:update-graph` beyond sync-nodes: the graph index export (REST label pages — the MCP "complete graph"
+  tools cap) and `PATCH /code-ontology/<id>/ontology-commit` (no MCP tool sets `ontologyCommitId`). Its reads of
+  project / repo state and the code-graph re-sync go through MCP (`Call_Get_Project_Details_`,
+  `Call_List_Repositories_`, `Manage_Repository`).
 
 These skills prompt for the key on-demand and point the user at
 `<uiBaseUrl>/mcp/generate/key`. MCP-only and manual-upload workflows never need
