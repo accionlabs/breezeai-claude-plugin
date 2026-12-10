@@ -10,6 +10,25 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.21.0] — 2026-12-10
+
+### Added
+- `graph_index.py verify`: after the writes, compares the run's index with a fresh export and the payloads sent —
+  deleted nodes still present, updated fields that differ from the last value sent, and new steps / actions of a
+  designed scenario that no Flow / Page / Component links. `/breeze:update-graph` Phase 6 runs it instead of
+  re-reading scenarios by hand.
+- `graph_index.py export --labels` exports only some labels (e.g. the new step / action ids after a functional
+  write, or the touched labels for `verify`) instead of the whole graph.
+- update-graph Phase 4: one payload per persona; mechanical text edits and deletes as `ops` files without an agent,
+  stacked in merge order when two units edit the same node; the design step after the functional write with
+  `SCENARIOS_FILE` / `EXISTING_DESIGN` / `DESIGN_CHANGES`.
+- design-from-ui-structuring-agent update mode reads `SCENARIOS_FILE` instead of `fetch_steps_actions.py`, which
+  returns only scenarios without design.
+
+### Fixed
+- `graph_index.py export` includes EventTopic (architecture); it was missing from the index.
+- sync_nodes.py docs: an `update` op's `links` are added (server fix of 2026-12-10); `move` needs `unlink`.
+
 ## [3.20.0] — 2026-12-10
 
 ### Added

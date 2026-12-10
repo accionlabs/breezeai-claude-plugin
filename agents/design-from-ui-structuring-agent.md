@@ -113,6 +113,13 @@ and gets a `move` op (`links` = new page, `unlink` = old page) in root `"extraOp
 here — only moved off this scenario's page. With `WRITE: no`, write each payload to disk and skip 3f; the
 update-graph skill writes them.
 
+In update mode the parent may pass `SCENARIOS_FILE` (the scenarios after the functional write, with step / action
+ids and `isNew`) and `DESIGN_CHANGES`: then **skip Phase 0b** (`fetch_steps_actions.py` returns only scenarios
+without design, i.e. none of these) and read the scenarios from the file. Link every `isNew` step to the Flow /
+Page that shows it and every `isNew` action to the Component that performs it — an `update` op's `links` add them;
+an `update` with no field to change still needs a `set` (its current `name`). Write one payload per persona
+(`payload.<persona-slug>.json`).
+
 ---
 
 ## Phase 0: Load Component Registry Cache
