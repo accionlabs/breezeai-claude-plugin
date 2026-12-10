@@ -115,6 +115,14 @@ Exclude anything that is **not hand-authored business logic**. Use this as a che
 
 `docs/`, `**/*.md`, `**/*.rst`, `**/*.adoc`, `CHANGELOG*`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`
 
+> **Salesforce repos:** custom metadata records are `customMetadata/<Type>.<Record>.md` (XML, not
+> Markdown) and rule engines read them. Never exclude them: use `**/*.md` together with
+> `!**/customMetadata/**`, or list doc files by name. Keep `objects/`, `flows/`, `bots/`,
+> `genAiPlannerBundles/`, `genAiPlugins/`, `genAiFunctions/`, `flexipages/`, `permissionsets/`, `profiles/`,
+> `namedCredentials/`, `externalCredentials/` — the Salesforce skill reads them as entry points and links.
+> Safe to exclude: `staticresources/` binaries, `reports/`, `dashboards/`, `layouts/`, `translations/`,
+> `objectTranslations/`, `.sfdx/`, `.sf/`, `**/__tests__/` (LWC Jest).
+
 ### Test infrastructure (not business logic)
 
 `**/e2e/`, `**/cypress/`, `**/__mocks__/`, `**/fixtures/` (test data), `**/test-helpers/`, `jest-mocks/`, `spec/support/` (Ruby), `tests/fixtures/`, `**/testdata/` (Go), C# test projects (`*.Tests/`, `*.IntegrationTests/`, `*.UnitTests/`)

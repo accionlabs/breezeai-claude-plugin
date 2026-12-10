@@ -10,6 +10,40 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.19.0] — 2026-12-09
+
+### Added
+- `/breeze:generate-functional-from-salesforce`: functional, architecture and design-registry generation for a
+  Salesforce org (SFDX `force-app/` or mdapi `unpackaged/` metadata), also for a small `force-app/` inside a
+  bigger repo. Scripts (stdlib Python):
+  - `sf_inventory.py` — deterministic inventory of Apex, triggers, LWC, Aura, FlexiPages, apps, tabs, Flows,
+    Agentforce agents (planner bundles, or the latest `aiAgentDefinitionVersions` when a bundle is missing),
+    VF pages, named credentials, email services, sites, permission sets, profiles, objects and custom metadata;
+    linked into entry points (human / system) with their placement and reachable Apex. Test classes are never
+    callers.
+  - `sf_plan.py` — persona evidence (apps, pages, agent audience, the permission sets / profiles granting each
+    surface's Apex, admin-only flags) and draft run groups.
+  - `sf_brief.py` — the per-run brief for the new `salesforce-flow-structuring-agent`, from one `sf-config.json`.
+  - `sf_join_check.py` — every Apex seam a person uses has a System half that receives it, per platform.
+  - `sf_architecture.py` — the 8-layer architecture (`ops.json` for sync-nodes) and a DDL per org (custom,
+    custom-metadata and big objects + used standard objects; lookups / master-detail as named foreign keys)
+    for the DataLake schema ingest.
+  - `sf_design_registry.py` — `existingpages` / `existingcomponents` registries for generate-design-from-ui
+    (Lightning pages, LWC tabs, utility panels, screen-Flow screens, agent panels / chat windows; LWC,
+    Lightning base components, Flow screen fields, agent conversation pieces).
+- `agents/salesforce-flow-structuring-agent.md`: traces one Salesforce entry point end to end (markup →
+  `@AuraEnabled` / `@InvocableMethod` Apex → SOQL / DML / callouts / events / Flows) and writes both halves
+  under one Outcome through sync-nodes; join key `Class/method`.
+- References: `salesforce-mapping.md` (entry points, personas, outcomes, layers, boundaries, export gaps) and
+  `salesforce-design.md` (notes for design sub-agents).
+
+### Changed
+- onboard-project P2: routing row for Salesforce units. Functional skills' router tables list the new skill.
+- onboard-repository ignore catalog: Salesforce `customMetadata/*.md` records are XML, never excluded with
+  `**/*.md`; which Salesforce folders to keep.
+- Shared validator: human persona names may contain business phrases such as "Service Manager" or
+  "Customer Service Representative" (`allowed_persona_phrases` in `verbs.json`); "Service Worker" still fails.
+
 ## [3.18.0] — 2026-12-08
 
 ### Added

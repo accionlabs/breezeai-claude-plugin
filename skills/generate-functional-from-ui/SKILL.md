@@ -19,6 +19,7 @@ argument-hint: "[repo-path]"
 > | ASP.NET **Web Forms** monolith (`.aspx`/`.ascx` + in-process backend, one repo) | `/breeze:generate-functional-from-aspnet-webforms` (single unified pass) |
 > | ASP.NET **MVC / Razor Pages** full-stack (Razor views + controllers, one repo) | run **BOTH** this skill (views) **and** `-from-backend` (controllers) — they join by the action-route URL *(no unified skill yet; Razor `.cshtml` support here is limited — SPA is the primary target)* |
 > | Vert.x metadata-driven (MAPL / MSCR) | `/breeze:generate-functional-from-metadata` |
+> | Salesforce org metadata (Apex, LWC / Aura, Flows, Agentforce agents; SFDX or mdapi) | `/breeze:generate-functional-from-salesforce` (both halves in one pass) |
 >
 > **Why Web Forms is one skill but MVC is two:** Web Forms' UI→backend seam is an *in-process method call* (no URL) → a single unified pass is required. MVC/Core expose the backend as a *URL* (the action/endpoint route) → the standard `-from-ui` + `-from-backend` passes join on that URL, same as a SPA + REST API.
 
