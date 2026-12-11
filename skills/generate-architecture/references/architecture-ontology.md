@@ -208,7 +208,7 @@ replaces it.
 |---|---|
 | Read full graph | `Get_All_architecture_Graph` |
 | Read one layer (no semantic filter) | `Get_Architecture_Nodes_By_Label` (EventQueue rows carry `topicCount`) |
-| Read one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>)` — `Get_All_architecture_Graph` does not include topics |
+| Read one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", parent_id=<EventQueue id>)` — `Get_All_architecture_Graph` does not include topics |
 | Semantic search / dedup | `Architecture_Graph_Search` (`include_labels=[...]`) |
 | Create node | Generation: one `sync_nodes.py ops` write (EventTopic links to its EventQueue). Single edits: `Create_Architecture_Node` (`label="EventTopic"` also needs `event_queue_id`) |
 | Update node | `Update_Architecture_Node` |

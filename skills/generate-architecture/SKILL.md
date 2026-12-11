@@ -153,11 +153,13 @@ sync-nodes write for the whole estate.
 
 ## Phase 2 — Read existing state (parallel)
 
-- `Get_All_architecture_Graph(projectUuid)` — record root `architecturalId`; group existing
-  nodes by layer for dedup. **< 3 nodes → first-time generation; otherwise merge mode.**
+- `Get_All_architecture_Graph(projectUuid)` — a **bounded overview**: record root `architecturalId`
+  and read `summary` for the true per-layer counts. **< 3 nodes → first-time generation; otherwise merge mode.**
+  The overview caps each layer at 20 nodes, so for the **full dedup grouping** enumerate per layer with
+  `Get_Architecture_Nodes_By_Label(label=<layer>, limit=100)` (page until you reach `total`).
   It does **not** return EventTopics: list the EventQueues with `Get_Architecture_Nodes_By_Label(label="EventQueue")`
   (rows carry `topicCount`), then for each with `topicCount > 0`,
-  `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<queue id>, limit=100)`.
+  `Get_Architecture_Nodes_By_Label(label="EventTopic", parent_id=<queue id>, limit=100)`.
 - `Call_List_Repositories_(projectUuid)` — a repo with `fileCount > 0` and `status: "active"`
   (and no `--doc-only`) enables **code-grounded** mode.
 
