@@ -194,7 +194,7 @@ Rows read back with `topicCount` (number of EventTopics under it).
 One topic / queue / exchange / stream inside an EventQueue. Created with a sync-nodes `create` op
 (`{"op": "create", "label": "EventTopic", "ref": "…", "set": {...}, "links": [{"label": "EventQueue", "refs": ["eq-001"]}]}`,
 written by `sync_nodes.py ops`); listed with
-`Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id="eq-001")`. It does not take the common
+`Get_Architecture_Nodes_By_Label(label="EventTopic", parent_id="eq-001")`. It does not take the common
 layer fields (`level`, `category`, `technologies`, …). `name` and `kind` are required; the name is unique within
 its EventQueue.
 
@@ -336,7 +336,7 @@ Cloud infrastructure and deployment.
 |-----------|------|
 | Full architecture analysis | `Get_All_architecture_Graph` |
 | get architectural components by label | `Get_Architecture_Nodes_By_Label` |
-| list one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", event_queue_id=<EventQueue id>)` |
+| list one broker's topics | `Get_Architecture_Nodes_By_Label(label="EventTopic", parent_id=<EventQueue id>)` |
 | Setup project/workspace | `Breeze_Workspace_Setup` |
 | Get project details | `Call_Get_Project_Details_` |
 | Create / update architectural nodes (write mode) | `sync_nodes.py ops` — sync-nodes `create` (reuse by name) / `update` ops in one request; not the MCP create/update tools |
