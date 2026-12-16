@@ -9,6 +9,8 @@ upsert dedups apis, so payloads and graph differ.
 
 Rules
 - key = METHOD + path; path lower-cased, query string and trailing "/" dropped, {param} → :p.
+- PHP front controllers (index.php?module=M&action=A, index.php?entryPoint=E): key = file + those parameters,
+  other parameters dropped; a leading "/" is optional and any method matches.
 - A human call whose path matches a System handler but whose method differs is a match only if
   that path is listed in --verbless (an MVC action without [HttpGet]/[HttpPost] accepts any verb).
 - Results: matched · verb-agnostic · method-mismatch · NO HANDLER (the code has nothing at that
@@ -18,12 +20,18 @@ Rules
 Credentials: env BREEZE_API_KEY or apiKey in .breeze.json (cwd). Never printed.
 """
 import argparse
+import http.client
 import json
 import os
 import re
+import sys
+import time
 import urllib.parse
-import urllib.request
 from collections import Counter
+
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../shared/sync"))
+import sync_nodes  # noqa: E402,F401  (its connect handling: short window per address, several rounds)
 
 
 def cfg(project):
@@ -35,20 +43,48 @@ def cfg(project):
 
 
 def fetch(base, hdr, uuid, label):
-    rows, page = [], 1
+    """All nodes of a label over one kept-open connection (a big graph needs many pages)."""
+    u = urllib.parse.urlsplit(base)
+    conn, rows, page, tries = None, {}, 1, 0
     while True:
-        q = urllib.parse.urlencode({"page": page, "limit": 100})
-        r = urllib.request.Request(f"{base}/functional-graph/{uuid}/{label}?{q}", headers=hdr)
-        data = json.loads(urllib.request.urlopen(r, timeout=300).read()).get("data", [])
-        rows += data
-        if len(data) < 100:
-            return rows
+        q = urllib.parse.urlencode({"page": page, "limit": 500})
+        try:
+            conn = conn or (http.client.HTTPConnection if u.scheme == "http" else http.client.HTTPSConnection)(u.netloc, timeout=120)
+            conn.request("GET", f"{u.path}/functional-graph/{uuid}/{label}?{q}", headers=hdr)
+            r = conn.getresponse()
+            raw = r.read()
+            if r.status != 200:
+                raise OSError(f"HTTP {r.status}")
+        except (OSError, http.client.HTTPException) as e:
+            conn, tries = None, tries + 1
+            if tries > 5 or str(e) in ("HTTP 401", "HTTP 403", "HTTP 404"):
+                raise SystemExit(f"GET {label} failed: {e}")
+            time.sleep(2 * tries)
+            continue
+        tries, data = 0, json.loads(raw).get("data", [])
+        rows.update((n["id"], n) for n in data)
+        if len(data) < 500:
+            return list(rows.values())
         page += 1
 
 
+def is_front_controller(url):
+    return bool(re.match(r"(?i)^/?([\w.-]+/)*[\w.-]+\.php(?=[?#]|$)", url or ""))
+
+
 def norm(url):
-    u = re.sub(r"\?.*", "", url or "").rstrip("/").lower()
-    return re.sub(r"\{[^}]+\}", ":p", u)
+    url = url or ""
+    if is_front_controller(url):
+        # PHP front controller: the query string picks the handler, so keep the parameters that do.
+        path, _, rest = url.partition("?")
+        query, _, frag = rest.partition("#")
+        q = {k.lower(): v for k, v in urllib.parse.parse_qsl(query)}
+        keys = ("entrypoint",) if q.get("entrypoint") else ("module", "action")
+        pick = "&".join(f"{k}={q[k]}" for k in keys if q.get(k))
+        u = path.lstrip("/") + (f"?{pick}" if pick else "") + (f"#{frag}" if frag else "")
+    else:
+        u = re.sub(r"\?.*", "", url).rstrip("/")
+    return re.sub(r"\{[^}]+\}", ":p", u.lower())
 
 
 def persona(api):
@@ -75,7 +111,7 @@ def main():
         url, m = a["url"], (a.get("method") or "GET").upper()
         if re.match(r"(?i)^(https?:)?//", url):
             res = "external"
-        elif not url.startswith("/"):
+        elif not url.startswith("/") and not is_front_controller(url):
             res = "relative-url"  # fix the generator: urls must be absolute paths (/<app>/<controller>/<action>)
         else:
             p = norm(url)
@@ -83,7 +119,7 @@ def main():
                 res = "NO HANDLER"
             elif m in handlers[p]:
                 res = "matched"
-            elif p in verbless:
+            elif p in verbless or is_front_controller(url):  # PHP pages read $_REQUEST: any method reaches them
                 res = "verb-agnostic"
             else:
                 res = f"method-mismatch (System has {','.join(sorted(handlers[p]))})"

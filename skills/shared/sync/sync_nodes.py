@@ -44,15 +44,14 @@ Exit code 0 = written (or dry run valid), 2 = refused by validation, 1 = other e
 """
 
 import argparse
+import http.client
 import hashlib
 import json
 import os
 import socket
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
 FUNCTIONAL_LEVELS = [
     # (payload list key, label, name field, child list key)
@@ -268,7 +267,9 @@ def tail_ops(body):
 # A load balancer publishes several addresses; when one does not answer, Python's default connect waits the full
 # request timeout on it before trying the next (seen Dec 2026: one of three ALB IPs dead from a client network ->
 # every write stalled 30-120 s). Give each address a short connect window, then the full timeout for the request.
-_CONNECT_TIMEOUT = float(os.environ.get("BREEZE_CONNECT_TIMEOUT", "5"))
+# A lossy path drops connects on every address at random (seen Dec 2026: half of them), so go round the list several times.
+_CONNECT_TIMEOUT = float(os.environ.get("BREEZE_CONNECT_TIMEOUT", "3"))
+_CONNECT_ROUNDS = 4
 _orig_create_connection = socket.create_connection
 _fails = {}   # address -> connect failures in this run; fewest first
 
@@ -278,7 +279,7 @@ def _create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_a
     last = None
     infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     infos.sort(key=lambda i: _fails.get(i[4][0], 0))
-    for family, socktype, proto, _, sa in infos:
+    for family, socktype, proto, _, sa in infos * _CONNECT_ROUNDS:
         sock = None
         try:
             sock = socket.socket(family, socktype, proto)
@@ -304,21 +305,44 @@ def _create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_a
 socket.create_connection = _create_connection
 
 
-def post(url, body, key, timeout=120):
-    data = json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, method="POST",
-                                 headers={"api-key": key, "content-type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        raw = e.read()
+_held = {}   # (scheme, host) -> open connection: a write makes one read per action with apis, so reuse it
+
+
+def request(method, url, key, body=None, timeout=120):
+    """(status, json). Status 0 = network failure. A resend is safe: reads, or writes that carry a batchId."""
+    u = urllib.parse.urlsplit(url)
+    at = (u.scheme, u.netloc)
+    headers = {"api-key": key, **({"content-type": "application/json"} if body is not None else {})}
+    data = json.dumps(body).encode() if body is not None else None
+    for _ in range(2):
+        reused = at in _held
         try:
-            return e.code, json.loads(raw)
-        except Exception:
-            return e.code, {"message": raw[:500].decode(errors="replace")}
-    except Exception as e:  # timeout, connection reset
-        return 0, {"message": f"{type(e).__name__}: {e}"}
+            if not reused:
+                _held[at] = (http.client.HTTPConnection if u.scheme == "http" else http.client.HTTPSConnection)(u.netloc, timeout=timeout)
+            conn = _held[at]
+            if conn.sock:
+                conn.sock.settimeout(timeout)
+            conn.request(method, u.path + (f"?{u.query}" if u.query else ""), body=data, headers=headers)
+            r = conn.getresponse()
+            raw = r.read()
+            if r.will_close:
+                _held.pop(at, None)
+        except (OSError, http.client.HTTPException) as e:  # timeout, connection reset
+            stale = _held.pop(at, None)
+            if stale:
+                stale.close()
+            if reused and not isinstance(e, TimeoutError):
+                continue   # the server had closed the idle connection: once more on a new one
+            return 0, {"message": f"{type(e).__name__}: {e}"}
+        try:
+            return r.status, json.loads(raw or b"{}")
+        except ValueError:
+            return r.status, {"message": raw[:500].decode(errors="replace")}
+    return 0, {"message": "connection closed"}
+
+
+def post(url, body, key, timeout=120):
+    return request("POST", url, key, body, timeout)
 
 
 def problems_of(resp):
@@ -335,18 +359,7 @@ def problems_of(resp):
 
 
 def get(url, key, timeout=60):
-    req = urllib.request.Request(url, headers={"api-key": key})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:  # keep the status: a 401 / 403 / 404 is not retried like a network error
-        raw = e.read()
-        try:
-            return e.code, json.loads(raw)
-        except Exception:
-            return e.code, {"message": raw[:500].decode(errors="replace")}
-    except Exception as e:  # timeout, connection reset
-        return 0, {"message": f"{type(e).__name__}: {e}"}
+    return request("GET", url, key, None, timeout)
 
 
 def with_retry(fn, tries=4):

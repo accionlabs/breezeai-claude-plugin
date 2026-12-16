@@ -144,7 +144,7 @@ First-time onboarding of a brownfield project (any size — one repo to hundreds
     P1 /breeze:onboard-repository          # all repos: git link or local · gates G1 repos, G2 ignore patterns, G3 git + token
     P2 units + routing                     # SPA / service / job / webforms / MVC / metadata / library / schema / infra · run groups · G4
     P3 /breeze:detect-personas             # once across all UIs, merged · G5
-    P4 generate-functional-from-{ui,backend,aspnet-webforms,metadata}   # per run group, with live outcome names
+    P4 generate-functional-from-{ui,backend,aspnet-webforms,php,metadata}   # per run group, with live outcome names
     P5 scripts/join.py + /breeze:validate-functional-graph              # G6
     P6 /breeze:generate-architecture       # in parallel, any time after P2
     P7 generate-page-registry → generate-component-registry → generate-design-from-ui → validate-design-graph · G7
