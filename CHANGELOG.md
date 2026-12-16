@@ -10,6 +10,19 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.22.0] — 2026-12-16
+
+### Changed
+- onboard-documents: `docs_plan.py check` plans `design` with every `functional` document (and binary files), not only
+  when the text has four or more different UI words. On a 192-ticket project that rule picked 5 tickets, 4 of them among
+  the 144 that have scenarios a person performs. System and External System scenarios still get no design.
+
+### Added
+- onboard-documents: `docs_plan.py show` warns about documents that are about to run without design, including plans made
+  by an earlier version.
+- onboard-documents: the audit (Step 6) and report (Step 8) cover human scenarios without design. Re-running a document
+  doesn't add design to scenarios that exist, so the fix is `/breeze:analyze-design --write`.
+
 ## [3.21.0] — 2026-12-10
 
 ### Added

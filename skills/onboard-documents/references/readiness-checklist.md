@@ -15,7 +15,7 @@ of them still build, just with less detail. `scripts/docs_plan.py check` gives a
 | Concrete names **(checked)** | A pattern becomes a node named after it | `notification_dlq`, `report_daily_sales` | `dlq:<consumer>`, `rpt_*`, `TBD` |
 | Tables with their columns **(checked)** | A table without columns is created empty | `` `policy_nominee(id, name, relationship, dob, share_percent)` `` or a column/type table | "store nominees in a table" |
 | Services, queues, stores named | Each becomes an architecture node in the right layer | "Quote service publishes `quote.created` to SQS" | "the backend handles it" |
-| Screens named (for design) | Each becomes a page / flow | "Nominee step of the proposal form, with Add nominee button" | "a UI for nominees" |
+| Screens named (for design) | Each becomes a page / flow; without them design is still built from the scenarios, with more general pages | "Nominee step of the proposal form, with Add nominee button" | "a UI for nominees" |
 
 ## The set of documents
 
