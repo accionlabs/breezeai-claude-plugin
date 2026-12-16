@@ -163,12 +163,14 @@ def check_text(name: str, text: str) -> dict:
     # Functional for every story, spec and contract; a pure data model only when it also states behaviour.
     if kind not in SUMMARY_KINDS and (kind != "data-model" or ac_section or gwt or user >= 10):
         graphs.append("functional")
-    if design >= 4 and kind not in SUMMARY_KINDS:
-        graphs.append("design")            # the run adds functional itself
+        # Design goes with functional, always. The run designs only what a person uses (System / External System
+        # scenarios get none), so it is safe for a document without screens; a document run without design can't get
+        # it later, because a second run adds no design to scenarios that already exist.
+        graphs.append("design")
     if tables or (md_tables and COLUMN_HEADER.search(text)) or arch >= 3 or kind == "data-model":
         graphs.append("architecture")
     if not graphs and kind not in SUMMARY_KINDS:
-        graphs.append("functional")
+        graphs += ["functional", "design"]
     return {
         "kind": kind,
         "chars": chars,
@@ -212,7 +214,7 @@ def cmd_check(args) -> None:
             entry["source"] = front_matter(text)
         else:
             entry.update({"kind": "binary", "chars": None, "hints": ["not text: uploaded as is, not checked"],
-                          "graphs": ["functional"], "include": True, "signals": {}})
+                          "graphs": ["functional", "design"], "include": True, "signals": {}})
         if old and old.get("sha") == digest:
             # Unchanged: keep the user's decisions and the upload / run state.
             for k in ("include", "graphs", "order", "documentId", "indexing", "runId", "runStatus", "note",
@@ -263,6 +265,14 @@ def show(plan: dict, all_docs: bool, show_all_hints: bool = False) -> None:
         excluded = [d["fileName"] for _, d in docs if not d.get("include")]
         if excluded:
             print("excluded:", ", ".join(excluded[:30]) + (" ..." if len(excluded) > 30 else ""))
+    # Not run yet, functional without design: set by hand, or planned by a version that guessed design from UI words.
+    no_design = [d["fileName"] for d in inc if "functional" in d.get("graphs", []) and "design" not in d["graphs"]
+                 and not d.get("runId") and not d.get("runStatus")]
+    if no_design:
+        print(f"\nWARNING: {len(no_design)} document(s) will run without design, and design can't be added by a later run: "
+              + ", ".join(no_design[:10]) + (" ..." if len(no_design) > 10 else "")
+              + "\n  Keep it only for documents no person uses; else: set <key> 'graphs=[\"functional\",\"design\"]'"
+              + " (keep \"architecture\" where it is listed)")
     hints = [(k, i) for k, d in docs if d.get("include") for i in d.get("hints", [])]
     if hints:
         # Grouped by kind with a few examples: a list per document buries the few that matter.

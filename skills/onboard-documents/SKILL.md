@@ -120,7 +120,11 @@ lowered the reference run's scores (see "Expected results").
 - **Graphs per document**, from its content:
   - `functional` for every story, spec and contract;
   - `architecture` when it names services, queues, storage, integrations or tables;
-  - `design` when it describes screens, pages and UI components (the run adds functional itself).
+  - `design` with every `functional`, whether or not the document names screens. The run creates design only
+    for scenarios a person performs; System and External System scenarios get none. Turn it off only when the
+    user asks: **design has to be on in a document's first run**. A later run with design adds none to the
+    scenarios that already exist, and may add near-duplicate scenarios. `show` warns about documents that are
+    about to run without it.
 - **Exclusions** and **splits** from Step 2.
 
 Change anything with `set` (e.g. `set INS-405-quote.md 'graphs=["functional","architecture"]'`, or
@@ -176,6 +180,7 @@ Check what the runs produced, then re-run only the gaps (gate **G3**):
 | Empty tables | `Get_DataLake_Schema_Nodes` label `DDLTable` for each data lake; `columnCount` = 0 | Re-run the documents that define that table with `graphs=["architecture"]`; if the document has no column list, it is a document gap (Step 2) |
 | Pattern names | `Get_Architecture_Nodes_By_Label` / `Get_Functional_Nodes_By_Label` with a `$contains` filter on `<`, `*`, `TBD` | Rename or delete the node with the user; fix the document |
 | Duplicates | Siblings with the same or nearly the same name (same parent), duplicate columns in one table | Merge (`Merge_Functional_Nodes`) or delete with the user |
+| Human scenarios without design | `Get_Functional_Nodes_By_Label` label `Scenario`: those whose `isDesignGenerated` is not true, leaving out the System and External System personas (the persona is the first line of `embedText`). Report the count and % overall and per document (`citationRefs`) | Don't re-run the document: that adds no design to existing scenarios. With the user's yes, create it for those scenarios with `/breeze:analyze-design --write`. Permission statements from a shared contract ("Admin can view policies") are often covered by another document's screens: list them apart |
 | Uncited or failed graphs | `List_Documents`: a graph with `error` or `warnings` such as `uncited`, `left_out` | Retry, or re-run that graph |
 
 Record `set <key> audit=ok` or `audit="<what was wrong>"`.
@@ -196,7 +201,8 @@ Completeness = (covered + ½ partial) / items. Name every partial and missed ite
 ## Step 8 — Report
 
 Documents found / excluded / uploaded / run (applied, review, error), graphs built, time taken, hints
-left, coverage, and the documents to fix and re-run. Then point to `/breeze:validate-functional-graph`,
+left, coverage, design coverage (human scenarios with design / all human scenarios), and the documents to
+fix and re-run. Then point to `/breeze:validate-functional-graph`,
 `/breeze:generate-design-from-ui` (when a UI exists) and `/breeze:search`.
 
 ## Expected results
