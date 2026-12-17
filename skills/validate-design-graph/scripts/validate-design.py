@@ -39,6 +39,10 @@ EXPECTED_TEMPLATES = {
     "DASHBOARD": "DashboardLayout",
 }
 
+# A Page has its own route; these open on top of one, so they are Components. Only unambiguous last words: "Admin Panel"
+# or "Balance Sheet" can be real pages.
+OVERLAY_PAGE_NAME = re.compile(r"(dialog(?:ue)?|modal|drawer|pop-?up|popover)(\s+(page|screen))?$", re.I)
+
 MIN_SUPPORTING_COMPONENTS = {
     "TEMPLATE": 2,
     "ORGANISM": 2,
@@ -597,6 +601,24 @@ def run_checks(nodes_by_label, functional_graph=None):
         },
     }
 
+    # === CHECK 3c: Dialogs, drawers and popups stored as Pages ===
+    component_names = {re.sub(r"\W", "", c.get("name") or "").lower() for c in components}
+    overlay_pages = [
+        {
+            "name": p.get("name"),
+            "id": p.get("id"),
+            "also_a_component": re.sub(r"\W", "", p.get("name") or "").lower() in component_names,
+        }
+        for p in pages
+        if OVERLAY_PAGE_NAME.search((p.get("name") or "").strip())
+    ]
+    report["checks"]["overlay_pages"] = {
+        "severity": "P1",
+        "count": len(overlay_pages),
+        "also_components": sum(1 for p in overlay_pages if p["also_a_component"]),
+        "items": overlay_pages[:100],
+    }
+
     # === CHECK 4: Missing scenarioId on UserJourneys ===
     missing_scenario_id = []
     for uj in user_journeys:
@@ -1050,6 +1072,7 @@ def run_checks(nodes_by_label, functional_graph=None):
         + report["checks"]["duplicate_names"]["total"]
         + report["checks"]["near_duplicate_names"]["total"]
         + report["checks"]["duplicate_linkage"]["count"]
+        + report["checks"]["overlay_pages"]["count"]
         + report["checks"]["supporting_components"]["total"]
         + report["checks"]["action_ids_on_pages"]["count"]
         + report["checks"]["invalid_enums"]["lowercase_count"]

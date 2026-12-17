@@ -632,7 +632,9 @@ Angular Material shortcuts:
 ## Modal / Dialog / Overlay / Drawer / Sheet Discovery
 
 ⛔ Modals and dialogs are COMPONENTS (usually ORGANISM), NEVER Pages.
-They open over an existing route page and are parented to that page.
+They open over an existing route page and are parented to that page. The page registry leaves them out, so this
+registry is the only place that fixes their names: one entry per dialog, also for one written inline in a page's file
+(name it after its purpose, e.g. `CreateProjectDialog`).
 
 **Discovery rules:**
 1. Grep for `MatDialog.open(`, `MatBottomSheet.open(`,

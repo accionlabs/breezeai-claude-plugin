@@ -110,7 +110,9 @@ php_design.py write <out dir> --project UUID      # one write per outcome; resum
 ```
 
 Read the page list in `existingpages.json` after `build`: correct raw route names, and set requests without a screen of
-their own to `null`, in `pages.json`; then build again. Validate with `/breeze:validate-design-graph`. Approximation:
+their own to `null`, in `pages.json`; then build again. A request that opens a dialog over the current page is not a
+screen: set it to `["<Name> Dialog", "OVERLAY", "<page that opens it>"]` and it becomes a component of that page (without
+the third value: of the page the steps before it are on, else the outcome's main page). Validate with `/breeze:validate-design-graph`. Approximation:
 one flow per scenario, alternative paths inside a screen are not split.
 
 ## Known limits

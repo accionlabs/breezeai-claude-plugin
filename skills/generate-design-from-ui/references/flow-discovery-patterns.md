@@ -669,8 +669,8 @@ imports. Example: `loadChildren: () => import('@myorg/feature-users')`
 
 | Angular Pattern | Separate Flow? | Why |
 |---|---|---|
-| `MatDialog.open(CreateUserDialogComponent)` | **YES** if dialog has own form/state | Modal with own workflow |
-| `MatBottomSheet.open(FilterSheetComponent)` | **YES** if feature-rich | Bottom sheet with CRUD |
+| `MatDialog.open(CreateUserDialogComponent)` | **YES** if dialog has own form/state | Own workflow, same Page: the dialog is a Component |
+| `MatBottomSheet.open(FilterSheetComponent)` | **YES** if feature-rich | Own workflow, same Page: the sheet is a Component |
 | `*ngIf="isEditMode"` switching between view/edit templates | **YES** | Different component trees |
 | `@if (user.role === 'admin')` showing admin panel | **NO** | Permission gate, same page |
 | `<mat-tab-group>` with independent forms in each tab | **YES** per tab | Each tab is a distinct workflow |

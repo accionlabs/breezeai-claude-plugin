@@ -10,6 +10,20 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.23.1] — 2026-12-17
+
+### Fixed
+- Design: dialogs, modals, drawers, popups and panels are Components of the page that opens them, never Pages. The skills
+  disagreed: `generate-component-registry` said so, while `generate-page-registry` and the design agent made a dialog
+  with its own form a Page. On the BreezeAI webui 61 of 79 pages were dialogs, drawers or panels, 30 of them also stored as components.
+  `design-ontology.md` now defines a Page: a full screen with its own route or URL.
+- `php_design.py`: popups and quick create / edit dialogs become organisms of the page that opens them
+  (`"OVERLAY"` in `pages.json` for others).
+
+### Added
+- `validate-design.py`: `overlay_pages` (P1) lists dialogs, drawers and popups stored as Pages. Existing graphs are not
+  changed; `/breeze:validate-design-graph` describes the conversion.
+
 ## [3.23.0] — 2026-12-16
 
 ### Added

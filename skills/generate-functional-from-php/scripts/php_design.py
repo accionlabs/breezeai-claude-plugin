@@ -11,7 +11,9 @@ is on (its REST url, or the view metadata / template it cites). So pages are nam
 Organisms are the sections of a page (search form, list table, edit / detail panels, subpanels, action bar); atoms are
 the framework's field widgets (include/SugarFields). Approximation to report: one flow per scenario (alternative paths
 inside one screen are not split).
---pages: project file that corrects the derived screens, {"Module.action": "Page Name" | ["Page Name", "FORM"] | null}
+Dialogs and popups have a URL in this stack too, but open over a page: they become an organism of that page, never a page.
+--pages: project file that corrects the derived screens, {"Module.action": "Page Name" | ["Page Name", "FORM"] |
+["Dialog Name", "OVERLAY", "Page that opens it"] | null}
 (lower case keys; null = the request has no screen of its own, the step stays on the screen before it;
 "outcome:<name>": ["Page", "TYPE"] for an outcome none of whose steps name a screen).
 `build` is offline; it writes existingpages.json and design_<slug>.json. --exclude: scenario names, one per line.
@@ -39,7 +41,8 @@ NOT_SCREEN = re.compile(r"^(get|set|save|check|add|apply|update|refresh|retrieve
                         r"subpanel(?!viewer)|emailuiajax|jsonserver|massupdate|geocod|\{)|save$|delete$|commit$|ajax$", re.I)
 PUBLIC_SCREENS = {"responseentrypoint": "Event Response", "acceptdecline": "Invitation Response", "changenewpassword": "Set New Password",
                   "survey": "Survey Response Page", "surveythanks": "Survey Thank You", "removeme": "Unsubscribe",
-                  "confirmoptin": "Opt-in Confirmation", "reschedule": "Reschedule Call Dialog", "generatepassword": None}
+                  "confirmoptin": "Opt-in Confirmation", "reschedule": ("Reschedule Call Dialog", "OVERLAY"), "generatepassword": None}
+OVERLAY_ACTIONS = {"popup": "Selection Popup", "quickcreate": "Quick Create Dialog", "quickedit": "Quick Edit Dialog"}
 ADMIN = {"Administration", "Configurator", "ModuleBuilder", "Home", "MergeRecords", "Connectors", "UpgradeWizard"}
 FIELD = re.compile(r"^(Enter|Select|Choose|Indicate|Provide|Specify|Set|Upload|Map|Change)\b")
 WIDGETS = [  # (pattern over the field type, class directory under include/SugarFields/Fields)
@@ -48,6 +51,7 @@ WIDGETS = [  # (pattern over the field type, class directory under include/Sugar
     (r"date", "Datetime"), (r"currency", "Currency"), (r"password", "Password"), (r"phone", "Phone"), (r"url|web address", "URL"),
     (r"image", "Image"), (r"file", "File"), (r"rich|html|wysiwyg", "Wysiwyg"), (r"float|decimal", "Float"), (r"int|number", "Int"),
     (r"longtext|text ?area|^text$", "Text")]
+KIND_OF = {"List": "LIST", "Detail": "DETAIL", "Form": "FORM"}
 TEMPLATES = {"FORM": ("FormPageLayout", "FLEX"), "LIST": ("ListPageLayout", "FLEX"), "DETAIL": ("DetailPageLayout", "FLEX"),
              "DASHBOARD": ("DashboardLayout", "GRID")}
 
@@ -68,12 +72,13 @@ class Pages:
         self.fixed = fixed
         self.names, self.root, self.repo = singulars(root), root, repo
         self.reg = {}
+        self.overlays = {}   # dialogs and popups: components of the page that opens them, never pages
 
     def noun(self, module):
         return title(noun_of(module, self.names))
 
     def page(self, name, kind, file=None, route=None, module=None):
-        p = self.reg.setdefault(name, {"name": name, "kind": kind, "files": [], "routes": [], "module": module,
+        p = (self.overlays if kind == "OVERLAY" else self.reg).setdefault(name, {"name": name, "kind": kind, "files": [], "routes": [], "module": module,
                                        "personas": set(), "fields": 0, "reviews": 0})
         if file and file not in p["files"]:
             p["files"].append(file)
@@ -86,7 +91,8 @@ class Pages:
         ep, mod, act = q.get("entrypoint"), q.get("module"), q.get("action")
         if ep:
             name = PUBLIC_SCREENS.get(ep.lower())
-            return self.page(name, "custom", file, f"index.php?entryPoint={ep}") if name else None
+            name, kind = name if isinstance(name, tuple) else (name, "custom")
+            return self.page(name, kind, file, f"index.php?entryPoint={ep}") if name else None
         if url.startswith("install.php"):
             return self.page("Installation Wizard", "FORM", file, "install.php")
         if not mod or not act or not re.match(r"^\w+$", mod):
@@ -96,8 +102,10 @@ class Pages:
             fix = self.fixed[f"{mod}.{act}".lower()]
             if fix is None:
                 return None
-            name, kind = (fix, "custom") if isinstance(fix, str) else fix
-            return self.page(name, kind, file, route, mod)
+            name, kind, *host = (fix, "custom") if isinstance(fix, str) else fix
+            p = self.page(name, kind, file, route, mod)
+            p["host"] = host[0] if host else None
+            return p
         if mod == "Home" and a in ("index", "dynamicaction"):
             return self.page("Home Dashboard", "DASHBOARD", file, "index.php?module=Home&action=index", mod)
         if a in ("index", "listview"):
@@ -106,8 +114,8 @@ class Pages:
             return self.page(f"{self.noun(mod)} Detail", "DETAIL", file, f"index.php?module={mod}&action=DetailView", mod)
         if a == "editview":
             return self.page(f"{self.noun(mod)} Form", "FORM", file, route, mod)
-        if a == "popup":
-            return self.page(f"{self.noun(mod)} Selection Popup", "LIST", file, route, mod)
+        if a in OVERLAY_ACTIONS:
+            return self.page(f"{self.noun(mod)} {OVERLAY_ACTIONS[a]}", "OVERLAY", file, route, mod)
         if NOT_SCREEN.search(act):
             return None
         name, noun = title(act), self.noun(mod)
@@ -172,20 +180,28 @@ def build(a):
                     steps, cur = [], None
                     for t in s["steps"]:
                         files = [c["reference"].split("/", 1)[1] for c in t.get("citations") or [] if "/" in c["reference"]]
-                        pg = None
+                        pg, over = None, {}   # over: action -> the dialog it happens in
                         for x in t["actions"]:
                             cf = [c["reference"].split("/", 1)[1] for c in x.get("citations") or [] if "/" in c["reference"]]
                             for api in x.get("apis") or []:
                                 if (api.get("type") or "").upper() == "REST":
-                                    pg = pg or P.from_url(api.get("url") or "", (cf or files or [None])[0])
+                                    hit = P.from_url(api.get("url") or "", (cf or files or [None])[0])
+                                    if hit and hit["kind"] == "OVERLAY":
+                                        over.setdefault(x["action"], hit)
+                                    else:
+                                        pg = pg or hit
+                        if over and not pg:   # the whole step happens in the dialog, on the page already open
+                            over = {x["action"]: over.get(x["action"]) or next(iter(over.values())) for x in t["actions"]}
+                            host = next((d["host"] for d in over.values() if d.get("host")), None)
+                            pg = P.page(host, KIND_OF.get(host.rsplit(" ", 1)[-1], "custom")) if host else cur
                         for p in files:
                             pg = pg or P.from_file(p)
                         cur = pg or cur
-                        steps.append([t, cur])
-                    first = next((p for _, p in steps if p), None)
+                        steps.append([t, cur, over])
+                    first = next((p for _, p, _ in steps if p), None)
                     scen.append((s, steps, first))
                 # a scenario whose steps name no screen happens on the outcome's main screen
-                main = collections.Counter(p["name"] for _, st, _ in scen for _, p in st if p).most_common(1)
+                main = collections.Counter(p["name"] for _, st, _ in scen for _, p, _ in st if p).most_common(1)
                 fix = P.fixed.get("outcome:" + o["outcome"].lower())
                 default = P.reg[main[0][0]] if main else P.page(*fix) if fix else P.page(f"{title(re.sub('^Manage ', '', o['outcome']))} Screen", "custom")
                 for s, steps, first in scen:
@@ -230,14 +246,15 @@ def build(a):
         ujs = []
         for s, steps, _ in scen:
             pages, order = {}, []
-            for t, p in steps:
+            for t, p, over in steps:
                 if p["name"] not in pages:
                     order.append(p)
                     pages[p["name"]] = {"steps": [], "orgs": {}}
                 slot = pages[p["name"]]
                 slot["steps"].append(t["step"])
                 for x in t["actions"]:
-                    n, what = section(p, t["step"], x["action"])
+                    dlg = over.get(x["action"])
+                    n, what = (dlg["name"], "opens over the page") if dlg else section(p, t["step"], x["action"])
                     org = slot["orgs"].setdefault(n, {"what": what, "actions": [], "atoms": [], "files": []})
                     org["actions"].append([t["step"], x["action"]])
                     w = widget(x["action"], x.get("description"))
@@ -272,7 +289,7 @@ def build(a):
             files = [c["reference"].split("/", 1)[1] for c in s.get("citations") or [] if "/" in c["reference"]]
             ujs.append({"name": s["scenario"], "platform": plat, "description": s.get("description") or s["scenario"], "scenarioId": s["scenario"],
                         "citations": cite(*files[:3]), "flows": [{"name": fname, "platform": plat, "modality": "WEB",
-                        "description": "Screens in order: " + " > ".join(p["name"] for p in order) + ".", "stepIds": [t["step"] for t, _ in steps], "pages": out_pages}]})
+                        "description": "Screens in order: " + " > ".join(p["name"] for p in order) + ".", "stepIds": [t["step"] for t, _, _ in steps], "pages": out_pages}]})
         if ujs:
             name = slug(ep) if slug(ep) not in used else slug(f"{ep} {persona} {o['outcome']}")   # an entry point may hold several outcomes
             used.add(name)

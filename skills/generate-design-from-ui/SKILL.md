@@ -48,7 +48,7 @@ reads actual code for accurate component discovery.
 | 1 | `/breeze:setup-project` | Link Breeze project, create `.breeze.json` | None |
 | 2 | `/breeze:generate-functional-from-ui` | Build functional graph (Persona → Outcome → Scenario → Step → Action) from the UI codebase | Step 1 |
 | 3 | `/breeze:generate-component-registry` | Pre-scan UI repo, classify all components (ATOM/MOLECULE/ORGANISM/TEMPLATE), write `existingcomponents.json` | Step 1 + UI repo |
-| 3b | `/breeze:generate-page-registry` | Scan the router and the overlay screens (dialogs, drawers, panels), name and type every page once, write `existingpages.json` | Step 1 + UI repo |
+| 3b | `/breeze:generate-page-registry` | Scan the router, name and type every page once (dialogs, drawers and panels are components: Step 3), write `existingpages.json` | Step 1 + UI repo |
 | 4 | **`/breeze:generate-design-from-ui`** ← this skill | Generate design graph from functional graph + UI code. Uses the component (Step 3) and page (Step 3b) registries so parallel sub-agents use the same names | Steps 2 + 3 + 3b |
 | 5 | `/breeze:analyze-design-deviations` *(optional)* | Compare generated design graph components against Figma design system — find drift, missing components, type mismatches | Step 4 + Figma export |
 
@@ -623,6 +623,9 @@ All registries are **platform-scoped** when `PLATFORM_ID` is set:
   runs (one outcome, a few scenarios) may pass `--no-page-registry` to skip this gate.
 - Sub-agents copy registry names and types exactly and report screens missing from it as `newPages`; after
   each batch the parent adds those to the registry (name, type, `sourceFile`, citations) before the next batch.
+  A dialog, drawer or panel reported as a new page is an error: it belongs to the page that opens it.
+- A registry written by plugin 3.18–3.23.0 can hold dialogs as pages (`kind` is `dialog` / `drawer` / `panel`). Re-run
+  `/breeze:generate-page-registry` first; it takes them out. (Registries from `sf_design_registry.py` keep theirs.)
 - Entries with `"id": null` are registered but not yet in the graph:
   include them by name in the bulk payload (create), then write the real
   ID back in blocking gate 5.

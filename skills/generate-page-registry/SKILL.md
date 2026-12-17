@@ -140,18 +140,11 @@ For every route, record: `path`, the page file, the guard (protected or
 public, roles), and the parent layout. **Skip** redirects, wildcard / 404
 routes and layout-only routes (they render only an outlet).
 
-### 1b. Overlay screens (dialogs, drawers, sheets, side panels)
+### 1b. Leave out dialogs, drawers, sheets and panels
 
-Design agents model a dialog or drawer that holds its own form, list or detail as a Page (one step happens in it).
-List them too, so every agent uses the same name for them:
-
-- Find them with the framework's overlay patterns (React: `<Dialog`, `<Sheet`, `<Drawer`, `<Modal`, `useDisclosure`,
-  shadcn `DialogContent` / `SheetContent`; Angular: `MatDialog.open`, `MatBottomSheet`; Vue: `<el-dialog>`,
-  `v-dialog`), and component files named `*Dialog`, `*Drawer`, `*Sheet`, `*Modal`, `*Panel`.
-- Keep overlays that hold inputs, a table / list or a record's details. Skip confirmations ("Are you sure?"),
-  toasts, tooltips, popovers and menus: those are components on the page that opens them.
-- Record the file, the page(s) that open it (`openedFrom`, by registry name) and `kind`:
-  `dialog` | `drawer` | `panel`.
+A Page has its own route or URL. Anything that opens on top of or inside a page (`*Dialog`, `*Modal`, `*Drawer`,
+`*Sheet`, `*Panel`, a tab panel) is a **Component** of the page that opens it, even with its own form or list. Do not
+list it here: `/breeze:generate-component-registry` lists it, and gives it the one name every design agent uses.
 
 ### Scoped mode (`--outcome` / `--scenarios`)
 
@@ -185,17 +178,13 @@ name and one type per screen here and never two for the same file.
   | shows one record | `DETAIL` |
   | shows widgets, charts or summary cards | `DASHBOARD` |
 
-- **Overlays:** the overlay's purpose + its kind, e.g. `CreateProjectDialog` → "Create Project Dialog",
-  `SchemaSheet` → "Schema Drawer"; `pageType` as above (a create / edit dialog is `FORM`).
 - **One screen = one entry.** A file that renders different views of one screen by a prop or tab is one entry
-  with the type of its main view. An overlay written inline in a page's file (a dialog declared inside
-  `projects-list.tsx`) is its own entry with the same `sourceFile` — the rule is one entry per screen, not per file.
-  A shared wrapper that renders several overlays (one drawer shell, many contents) → one entry per content, citing
-  the content file.
+  with the type of its main view.
 - **Existing design nodes:** when the project already has Page nodes for these screens, keep their names (minus a
-  trailing " Page") so the design run reuses them; set `kind` from the code even when the name says otherwise.
-- **Leave out** overlays no screen opens (check the imports) and custom `fixed inset-0` overlays that are only
-  loaders; include custom overlays that hold a form, list or details.
+  trailing " Page") so the design run reuses them.
+- **Dialogs from an earlier version:** plugin 3.18–3.23.0 also listed dialogs, drawers and panels (`kind` is not
+  `route`). Take those entries out when merging and list them in the summary. Entries with a real `id` are live Page
+  nodes: don't delete those nodes here, report them (`/breeze:validate-design-graph` shows how to convert them).
 - **Same screen on several routes** (e.g. `/project/new` and
   `/project/:id/edit` rendering one form): one entry, with all paths in
   `routes`.
@@ -205,8 +194,7 @@ name and one type per screen here and never two for the same file.
 ## Step 3: Write `existingpages.json`
 
 Keyed `"{name}|{pageType}|{modality}"`, the key
-`generate-design-from-ui` looks pages up by (overlays add `"kind"` and `"openedFrom"`; routes have
-`"kind": "route"` — every entry has `kind`):
+`generate-design-from-ui` looks pages up by (every entry has `"kind": "route"`):
 
 ```json
 {
@@ -215,6 +203,7 @@ Keyed `"{name}|{pageType}|{modality}"`, the key
     "name": "Search Result",
     "pageType": "LIST",
     "modality": "WEB",
+    "kind": "route",
     "routes": ["/search-result"],
     "app": "apac",
     "requiresAuth": true,

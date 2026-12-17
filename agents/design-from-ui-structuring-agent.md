@@ -167,16 +167,16 @@ When you discover a component in the UI code:
 
 ### Page registry (names are fixed)
 
-If `PAGE_REGISTRY` is not `"none"`, read `existingpages.json` too. It lists every screen of the app — routes and the
-overlay screens (dialogs, drawers, panels) that hold their own form, list or detail — with one `name` and one
-`pageType` each. Parallel agents design the same screens, and the backend reuses a Page by name + platform, so:
+If `PAGE_REGISTRY` is not `"none"`, read `existingpages.json` too. It lists every screen of the app with one `name` and one
+`pageType` each. Dialogs, drawers and panels are not in it: they are components (Phase 1e), named by the component
+registry. Parallel agents design the same screens, and the backend reuses a Page by name + platform, so:
 
 - **A screen in the registry is written with its registry `name` and `pageType`, copied exactly** (never
   "X Page" for registry "X", never another type). Match by `sourceFile` / `routes`, not by your own name for it.
   Use its `citations` as-is.
 - A screen you need that is **not** in the registry: name it with the registry's naming rules
   (`generate-page-registry` Step 2), create it, and list it under `newPages` in your summary line so the parent
-  adds it to the registry.
+  adds it to the registry. Never list a dialog, drawer or panel there.
 - Do not edit `existingpages.json`; the parent owns it.
 
 ---
@@ -395,7 +395,10 @@ allPages = {
 > A page that appears in multiple branches (e.g., `/register`) is
 > stored once — it's the same page, just reached differently.
 
-### 1e. Discover Modal/Dialog Pages (Per Branch)
+### 1e. Discover Modals and Dialogs (Per Branch)
+
+⛔ A dialog, modal, drawer, sheet, popup or panel is a **Component, never a Page**, even when it holds its own form
+or list. A Page has its own route or URL (`design-ontology.md`, "Pages within a Flow").
 
 Type B greps may reveal modals or dialogs. Some may only appear in
 specific branches (e.g., a "Terms of Service" modal only in Email
@@ -405,20 +408,20 @@ For each modal/dialog/drawer discovered:
 1. Identify the component opened (`MatDialog.open(X)`, `showDrawer(<X>)`)
 2. **Determine which branch triggers it** — is the open call inside
    branch-specific code?
-3. Read the component briefly — does it have its own form/state?
-   - **Yes (feature-rich)** → treat as a separate page in THAT branch's flow (with a page registry: the
-     registry entry whose `sourceFile` is that component; `kind` is `dialog` / `drawer` / `panel`)
-   - **No (viewer/confirm)** → treat as components within the parent page
-4. If feature-rich, add to `allPages` and run Type B greps on it
+3. Read the component. Its own form, list or state → ORGANISM; a plain confirmation → MOLECULE. Take its name from
+   the component registry (match by `sourceFile`)
+4. Add it to the component tree of the page that opens it, tagged with that branch, and run Type B greps on it.
+   Steps done in the dialog stay on that page
 
 ### 1f. Analyze Each Scenario Against Full Page Set
 
 For every action in every scenario, determine:
 - **Which branch does this scenario follow?** Match scenario actions
   to the branch's component tree
-- Which page does each action occur on? (primary, secondary, or modal)
+- Which page does each action occur on? (primary or secondary; an action inside a
+  dialog occurs on the page that opened it)
 - Does this action trigger navigation to a secondary page?
-- Does this action open a modal/dialog that's a separate page?
+- Does this action open a modal/dialog? → map it to that dialog component
 
 > **A scenario typically follows ONE branch.** "Login with Email"
 > follows the Email branch; "Login with Google" follows the Social
@@ -485,11 +488,11 @@ Hold this in memory — used in Phase 3.
 
 ## Phase 2: Deep-Read UI Code (ONCE for the Outcome)
 
-Read ALL pages discovered in Phase 1 — primary, secondary (from
-chain-following), and modal/dialog pages. Read each page's files ONCE
+Read ALL pages discovered in Phase 1 — primary and secondary (from
+chain-following) — and the dialogs they open. Read each file ONCE
 and hold the extracted component tree in memory for all scenarios.
 
-### 2a. Read ALL Page Files (Primary + Secondary + Modal)
+### 2a. Read ALL Page Files (Primary + Secondary, with their dialogs)
 
 For every page in `allPages` from Phase 1:
 
@@ -522,7 +525,8 @@ For every page in `allPages` from Phase 1:
 
 For modals, drawers, panels triggered from the page:
 - Viewer (read-only) → capture as components under this page
-- Feature-rich (own forms/CRUD) → separate page in the flow
+- Feature-rich (own forms/CRUD) → ORGANISM under this page, with its inner
+  components in `supportingComponents`
 
 ### 2d. Skip Leaf Primitives
 

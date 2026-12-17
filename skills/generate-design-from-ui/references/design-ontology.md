@@ -177,6 +177,15 @@ signals are found in the UI code, create one default Flow.
 
 Each screen the user navigates through within a flow → one Page.
 
+**What is a Page, and what is not.** A Page is a full screen the user can navigate to: it has its own route or URL.
+A dialog, modal, drawer, sheet, popup, side panel or tab panel opens on top of or inside a Page, so it is a
+**Component** (ORGANISM; a plain confirmation is a MOLECULE) of every Page that opens it, however large its form is:
+
+- the steps done in it carry the `stepIds` of the Page that opens it, and its actions map to the dialog component
+  (or to the components inside it);
+- a dialog opened from several Pages is one Component with several parent Pages;
+- a lookup popup that returns a value to the screen that opened it is a Component too, even in its own browser window.
+
 | Flow complexity | Pages |
 |---|---|
 | Simple (single screen) | 1 Page |

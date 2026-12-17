@@ -190,6 +190,7 @@ The script performs these checks automatically:
 | **Naming — P1** | | |
 | Duplicate names | P1 | Exact same name within a Flow/Page/Component type on one platform (considering modality/pageType). UserJourneys are excluded — two personas may each own a same-named UJ |
 | Near-duplicate names | P1 | Fuzzy name matches — e.g., "LoginForm" vs "SignInForm", "UserListPage" vs "User List Page" (token-set similarity with synonym expansion) |
+| Dialogs as pages (`overlay_pages`) | P1 | A Page whose name ends in dialog, modal, drawer, popup or popover. A Page has its own route; these are Components of the page that opens them. Panels and sheets are not detected by name: check them by hand |
 | **Component rules — P1** | | |
 | supportingComponents | P1 | Below minimum count, references to non-existent components, TEMPLATEs referencing non-ORGANISMs |
 | actionIds on Pages | P1 | Pages with actionIds (actions should map to Components only) |
@@ -444,6 +445,11 @@ For each fix type:
   or mark as intentionally distinct. For merges, `move` each child of the
   duplicate to the surviving node, then `delete` the duplicate — in the same
   batch, so the merge lands whole or not at all
+
+- **Dialogs as pages:** for each, find the page that opens it in the code. In one batch: create the dialog as an
+  ORGANISM on that page (or reuse the component when `also_a_component`), link its actions, `move` its components to
+  that page, add its `stepIds` to that page, then `delete` the dialog Page. Ask first: this can change many pages.
+  Entries the project keeps as pages on purpose (Salesforce Flow screens) can be ignored
 
 **Component rules (P1):**
 - **Missing descriptions:** Generate meaningful descriptions based on
