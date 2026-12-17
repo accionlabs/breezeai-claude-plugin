@@ -104,7 +104,8 @@ for non-MCP consumers:
   via their flow-structuring sub-agents), `/breeze:generate-design-from-ui`, `/breeze:generate-architecture`,
   `/breeze:update-graph`, `/breeze:detect-personas` (and `-monorepo`), `/breeze:generate-component-registry`,
   the `--write` modes of `/breeze:analyze-functional`, `/breeze:analyze-design` and `/breeze:analyze-architecture`,
-  and the fixes of `/breeze:validate-functional-graph` / `/breeze:validate-design-graph`. Every create reuses an
+  the fixes of `/breeze:validate-functional-graph` / `/breeze:validate-design-graph`, and
+  `/breeze:repair-overlay-pages`. Every create reuses an
   existing node of the same name under the same parent, and a resend of the same payload replays, so re-runs never
   duplicate;
 - `/breeze:generate-code` in **ticket mode** (reads a ticket's saved Scope Analysis from

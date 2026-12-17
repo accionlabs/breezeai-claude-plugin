@@ -140,18 +140,24 @@ For every route, record: `path`, the page file, the guard (protected or
 public, roles), and the parent layout. **Skip** redirects, wildcard / 404
 routes and layout-only routes (they render only an outlet).
 
-### 1b. Overlay screens (dialogs, drawers, sheets, side panels)
+### 1b. Overlays (dialogs, drawers, sheets, side panels)
 
-Design agents model a dialog or drawer that holds its own form, list or detail as a Page (one step happens in it).
-List them too, so every agent uses the same name for them:
+**A Page is a route: a screen the user navigates to.** A dialog, drawer, sheet or side panel is never a Page, even
+when it holds its own form, list or details: it is an ORGANISM on the page that opens it, and the steps done in it
+belong to that page. So are tabs, sections and the steps of a wizard on one route. A **popup window** — one that
+opens as a window of its own (`window.open`, its own URL such as `index.php?module=X&action=Popup`) — is a page:
+list it as an entry (`"kind": "route"`), not as an overlay.
+
+Overlays are still listed here — on the page that opens them — so every design agent names the same overlay the
+same way (parallel agents once named one dialog two ways):
 
 - Find them with the framework's overlay patterns (React: `<Dialog`, `<Sheet`, `<Drawer`, `<Modal`, `useDisclosure`,
   shadcn `DialogContent` / `SheetContent`; Angular: `MatDialog.open`, `MatBottomSheet`; Vue: `<el-dialog>`,
   `v-dialog`), and component files named `*Dialog`, `*Drawer`, `*Sheet`, `*Modal`, `*Panel`.
 - Keep overlays that hold inputs, a table / list or a record's details. Skip confirmations ("Are you sure?"),
-  toasts, tooltips, popovers and menus: those are components on the page that opens them.
-- Record the file, the page(s) that open it (`openedFrom`, by registry name) and `kind`:
-  `dialog` | `drawer` | `panel`.
+  toasts, tooltips, popovers and menus: the design run makes those MOLECULEs or ATOMs on the page.
+- Record each under the `overlays` of every page entry that opens it (Step 3): its name, `kind`
+  (`dialog` | `drawer` | `panel`) and file. An overlay no route opens is left out.
 
 ### Scoped mode (`--outcome` / `--scenarios`)
 
@@ -185,17 +191,21 @@ name and one type per screen here and never two for the same file.
   | shows one record | `DETAIL` |
   | shows widgets, charts or summary cards | `DASHBOARD` |
 
-- **Overlays:** the overlay's purpose + its kind, e.g. `CreateProjectDialog` → "Create Project Dialog",
-  `SchemaSheet` → "Schema Drawer"; `pageType` as above (a create / edit dialog is `FORM`).
-- **One screen = one entry.** A file that renders different views of one screen by a prop or tab is one entry
-  with the type of its main view. An overlay written inline in a page's file (a dialog declared inside
-  `projects-list.tsx`) is its own entry with the same `sourceFile` — the rule is one entry per screen, not per file.
-  A shared wrapper that renders several overlays (one drawer shell, many contents) → one entry per content, citing
-  the content file.
+- **One route = one entry.** A file that renders different views of one screen by a prop or tab is one entry
+  with the type of its main view; its tabs are sections on it, not entries. A wizard on one route is one `FORM`
+  entry; a wizard whose steps each have their own route is one entry per route.
+- **Overlays** (in the page's `overlays`, never as entries): a component, so it takes the **name the component
+  registry (`existingcomponents.json`, Step 3 of the design workflow) gives the component in its `sourceFile`**,
+  copied exactly — one name per overlay across both registries. Not in the component registry: its exported
+  component name (`CreateProjectDialog`), as the component registry would name it. An overlay written inline in a
+  page's file (a dialog declared inside `projects-list.tsx`) cites that file. A shared wrapper that renders several overlays (one drawer shell, many contents) → one overlay per
+  content, citing the content file. The same overlay opened from several pages has the same name on each.
 - **Existing design nodes:** when the project already has Page nodes for these screens, keep their names (minus a
-  trailing " Page") so the design run reuses them; set `kind` from the code even when the name says otherwise.
-- **Leave out** overlays no screen opens (check the imports) and custom `fixed inset-0` overlays that are only
-  loaders; include custom overlays that hold a form, list or details.
+  trailing " Page") so the design run reuses them. An existing Page node that is really an overlay (named "… Dialog",
+  "… Drawer", "… Modal", or citing an overlay file) is not copied as an entry: list it under its page's `overlays`
+  with `"legacyPage": "<its name>"`, so the summary can name it for clean-up.
+- **Leave out** custom `fixed inset-0` overlays that are only loaders; include custom overlays that hold a form, list
+  or details.
 - **Same screen on several routes** (e.g. `/project/new` and
   `/project/:id/edit` rendering one form): one entry, with all paths in
   `routes`.
@@ -205,8 +215,8 @@ name and one type per screen here and never two for the same file.
 ## Step 3: Write `existingpages.json`
 
 Keyed `"{name}|{pageType}|{modality}"`, the key
-`generate-design-from-ui` looks pages up by (overlays add `"kind"` and `"openedFrom"`; routes have
-`"kind": "route"` — every entry has `kind`):
+`generate-design-from-ui` looks pages up by. Every entry is a route (`"kind": "route"`); the overlays it opens sit in
+its `overlays` list:
 
 ```json
 {
@@ -215,6 +225,7 @@ Keyed `"{name}|{pageType}|{modality}"`, the key
     "name": "Search Result",
     "pageType": "LIST",
     "modality": "WEB",
+    "kind": "route",
     "routes": ["/search-result"],
     "app": "apac",
     "requiresAuth": true,
@@ -222,11 +233,18 @@ Keyed `"{name}|{pageType}|{modality}"`, the key
     "stepIds": [],
     "usedByScenarios": [],
     "sourceFile": "src/pages/SearchResult/index.tsx",
-    "citations": []
+    "citations": [],
+    "overlays": [
+      {"name": "SaveSearchDialog", "kind": "dialog", "componentType": "ORGANISM",
+       "sourceFile": "src/pages/SearchResult/SaveSearchDialog.tsx"}
+    ]
   }
 }
 ```
 
+- **Older registries** may hold overlay entries (`"kind": "dialog" | "drawer" | "panel"` with `openedFrom`). On a
+  merge, move each into the `overlays` of the pages in its `openedFrom` (keeping its name as `legacyPage` when it has a
+  real `id`) and drop the entry; never delete the graph node.
 - **`id: null`** means the page is not in the design graph yet.
   `generate-design-from-ui` creates it by name in the bulk upsert, then
   writes the real node ID here (blocking gate 5). Merge mode keeps
@@ -262,6 +280,7 @@ Page Registry Complete
   Mode:         {all routes | outcome "<name>" | scenarios <ids>}
   Routes read:  {N}   Skipped: {redirects, 404, layouts}
   Pages:        {N}   (merged: {M} kept, {K} new)
+  Overlays:     {N}   (components on their pages, not pages)
 
   By type:   LIST {N} · DETAIL {N} · FORM {N} · DASHBOARD {N}
   Protected: {N}
@@ -270,14 +289,15 @@ Page Registry Complete
   Registry: {OUTPUT_BASE}/existingpages.json
 ```
 
-Then a table of every page: name, type, route(s), file.
+Then a table of every page: name, type, route(s), file, overlays. When any overlay has a `legacyPage`, list those
+Page nodes after it: "Existing Page nodes that are overlays (clean up in the graph): …".
 
 **Next steps:**
 
-- Run `/breeze:generate-component-registry` if `existingcomponents.json`
-  is missing.
-- Run `/breeze:generate-design-from-ui`. Pages in the registry are reused
-  by name from the first scenario.
+- Run `/breeze:generate-component-registry` first if `existingcomponents.json`
+  is missing (overlays take their names from it), then this skill again.
+- Run `/breeze:generate-design-from-ui`. It builds or refreshes both registries
+  itself (Phase 0d) and reuses pages by registry name from the first scenario.
 
 ---
 
@@ -287,7 +307,7 @@ Then a table of every page: name, type, route(s), file.
 
 | Situation | Use this skill? |
 |---|---|
-| Before the first run of `generate-design-from-ui` | **Yes**: page names and types are fixed up front, so parallel sub-agents name the same screen the same way |
+| Before the first run of `generate-design-from-ui` | **Optional**: `generate-design-from-ui` runs this skill itself (Phase 0d); run it alone to review page names and types first |
 | Designing only some outcomes or scenarios | **Yes**: scoped mode registers just their screens |
 | Page registry is missing or stale | **Yes**: merge mode keeps existing IDs |
 | Need Page nodes in the Breeze graph | **No**: `generate-design-from-ui` creates them |

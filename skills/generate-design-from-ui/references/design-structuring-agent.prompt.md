@@ -37,7 +37,7 @@ PLATFORM_ID:           {{platform_id}}   # registry/output scoping only
 PAGE:                  {{page}}
 MODE:                  {{mode}}
 
-Begin Phase 0. Load component registry cache (if available), then
+Begin Phase 0. Load the component and page registries (required — stop with FAIL_NO_REGISTRY if either is missing), then
 Phase 0b: fetch scenarios and steps/actions by running
 `python3 SCRIPTS_PATH/fetch_steps_actions.py API_BASE API_KEY PROJECT_UUID OUTCOME_ID --page PAGE --limit 50`
 via Bash (CRITICAL — this fetches your page of unprocessed scenarios

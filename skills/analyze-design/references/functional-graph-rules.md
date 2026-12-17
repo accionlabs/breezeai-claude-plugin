@@ -253,12 +253,14 @@ describes a single path, create one default Flow.
 
 ### Pages within a Flow
 
-Each screen the user navigates through within a flow → one Page.
+Each screen the user navigates to within a flow → one Page. A Page is a route; dialogs, drawers, side panels, tabs,
+sections and wizard steps on one route are components (ORGANISMs) on the page that opens them, not Pages.
 
 | Flow complexity | Pages |
 |---|---|
 | Simple (single screen) | 1 Page |
-| Multi-step wizard | 1 Page per step |
+| Wizard on one route | 1 Page (FORM), one ORGANISM per step |
+| Wizard whose steps each have a route | 1 Page per route |
 | Navigation sequence | 1 Page per screen |
 
 ---

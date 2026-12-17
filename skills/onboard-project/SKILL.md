@@ -36,7 +36,7 @@ P3  personas             ⛔    detected once across ALL UI units — gate G5
 P4  functional per unit        routed skill per unit, units in parallel
 P5  join + validate      ⛔    link units by URL / queue / topic; validate-functional-graph — gate G6
 P6  architecture               generate-architecture (+ schema) — may start any time after P2
-P7  design (UI units)     ⛔    page/component registry → generate-design-from-ui → validate-design-graph — gate G7
+P7  design (UI units)     ⛔    generate-design-from-ui (builds component + page registries) → validate-design-graph — gate G7
 P8  report                     coverage, gaps, out-of-scope boundaries, next actions
 ```
 
@@ -339,11 +339,12 @@ out-of-scope dependencies found in P5.
 
 ## P7 — Design (UI units only)
 
-After G6, per in-scope UI run group: `/breeze:generate-page-registry` and
-`/breeze:generate-component-registry` (one Page node per screen — without the registry the design pass
-names pages per scenario and the same screen appears several times) → `/breeze:generate-design-from-ui`
-(skip `designExclusions`; name pages after the view's title, not its route, when several apps share
-routes) → `/breeze:validate-design-graph`.
+After G6, per in-scope UI run group: `/breeze:generate-design-from-ui` (skip `designExclusions`; name pages
+after the view's title, not its route, when several apps share routes). It builds the component registry and
+then the page registry itself before designing (its Phase 0d — one Page node per route, overlays as components
+on their page; without the registries the design pass names pages per scenario and the same screen appears
+several times), so they are not a separate step here → `/breeze:validate-design-graph` with
+`--page-registry` / `--component-registry`.
 
 Checks: every designed scenario has `isDesignGenerated: true`, excluded ones stay `false`; no two Page
 nodes for the same screen; live UserJourney / Flow / Page / Component counts recorded.

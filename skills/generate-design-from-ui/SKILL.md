@@ -47,15 +47,14 @@ reads actual code for accurate component discovery.
 |------|-------|-------------|---------------|
 | 1 | `/breeze:setup-project` | Link Breeze project, create `.breeze.json` | None |
 | 2 | `/breeze:generate-functional-from-ui` | Build functional graph (Persona → Outcome → Scenario → Step → Action) from the UI codebase | Step 1 |
-| 3 | `/breeze:generate-component-registry` | Pre-scan UI repo, classify all components (ATOM/MOLECULE/ORGANISM/TEMPLATE), write `existingcomponents.json` | Step 1 + UI repo |
-| 3b | `/breeze:generate-page-registry` | Scan the router and the overlay screens (dialogs, drawers, panels), name and type every page once, write `existingpages.json` | Step 1 + UI repo |
-| 4 | **`/breeze:generate-design-from-ui`** ← this skill | Generate design graph from functional graph + UI code. Uses the component (Step 3) and page (Step 3b) registries so parallel sub-agents use the same names | Steps 2 + 3 + 3b |
-| 5 | `/breeze:analyze-design-deviations` *(optional)* | Compare generated design graph components against Figma design system — find drift, missing components, type mismatches | Step 4 + Figma export |
+| 3 | **`/breeze:generate-design-from-ui`** ← this skill | Builds (or refreshes) the component registry and then the page registry itself (Phase 0d), then generates the design graph from functional graph + UI code with both, so parallel sub-agents use the same names | Step 2 |
+| 4 | `/breeze:analyze-design-deviations` *(optional)* | Compare generated design graph components against Figma design system — find drift, missing components, type mismatches | Step 3 + Figma export |
 
-> **Steps 3 and 3b are required.** Sub-agents run in parallel and the backend reuses Pages and Components by
-> name + platform, so names must come from one list: the component registry (Step 3) and the page registry
-> (Step 3b). Without them, each sub-agent names screens and components on its own and the same screen ends up
-> as several nodes.
+> **The registries are compulsory and part of this run.** Sub-agents run in parallel and the backend reuses Pages
+> and Components by name + platform, so names must come from one list: the component registry
+> (`/breeze:generate-component-registry`) and the page registry (`/breeze:generate-page-registry`). This skill runs
+> both in Phase 0d — building them when missing, refreshing them in merge mode when the UI changed — and never
+> designs without them. The two registry skills can still be run on their own (to review the lists first).
 
 ## Resources
 
@@ -257,6 +256,35 @@ In `outcome` mode:
 1. Detect the primary modality
 2. Present and ask if user wants additional modalities
 3. Store confirmed modalities list
+
+### 0d. Build or refresh the registries (compulsory, part of this run)
+
+The component registry and the page registry are **not optional and not a separate step the user must remember**:
+this skill builds them before any sub-agent starts. Sub-agents run in parallel and the backend reuses Pages and
+Components by name + platform, so every name must come from these two lists. There is no flag to skip them.
+
+Resolve both paths (see "Registry Paths" — platform-scoped when `PLATFORM_ID` is set), then, **in this order**
+(the page registry copies overlay names from the component registry):
+
+1. **Component registry** — run `/breeze:generate-component-registry {uiRepo}` (Skill tool, same `--app` and
+   platform) when:
+   - the file is missing or empty → build it;
+   - it exists but UI files changed after it was written (`git -C {uiRepo} log -1 --format=%ct -- <router and
+     page dirs>` newer than the file's mtime) or it has no `kind` / `openedFrom` on any overlay-looking component
+     (written before 3.24.0) → refresh it in **merge** mode (keeps the node ids written back by earlier runs);
+   - otherwise → reuse it as is.
+2. **Page registry** — run `/breeze:generate-page-registry {uiRepo}` the same way. Scoped runs (one outcome, chosen
+   scenarios) pass `--outcome` / `--scenarios` so only those screens are scanned, merged into the existing file.
+   Also refresh (merge) when the file still holds overlay entries (`"kind"` other than `"route"`): the merge moves
+   them into their pages' `overlays`.
+3. **Verify** both files exist, parse, and are non-empty (components: at least one entry under any type; pages: at
+   least one `"kind": "route"` entry). If either still fails → STOP with the registry skill's error. Never continue
+   with `"none"`.
+
+These runs make no graph writes, and in `auto` mode they run without questions (merge is the default). Log one line:
+```
+Registries: components {N} ({built|refreshed|reused}) · pages {N} routes, {M} overlays ({built|refreshed|reused})
+```
 
 ---
 
@@ -609,20 +637,19 @@ All registries are **platform-scoped** when `PLATFORM_ID` is set:
 > **UJ duplicate detection:** No separate registry file. Sub-agents
 > scan `OUTPUT_DIR/design_*.json` payload files for `ujName` values.
 
-**Component registry** (pre-populated by `/breeze:generate-component-registry`):
-- **Exists and non-empty** → set `componentRegistryPath` to absolute path.
-- **Missing or empty** → STOP. Run `/breeze:generate-component-registry`
-  first. Components must come from the registry (Critical Rule 16).
+**Component registry** (built or refreshed by this skill in Phase 0d):
+- Set `componentRegistryPath` to its absolute path. Components must come from the registry (Critical Rule 16).
 
-**Page registry** (`existingpages.json` / scoped variant, pre-populated by
-`/breeze:generate-page-registry` or by earlier runs):
-- **Exists and non-empty** → set `pageRegistryPath` to absolute path.
-- **Missing or empty** → STOP. Run `/breeze:generate-page-registry` first. Parallel sub-agents otherwise name
-  the same screen differently ("Projects Page" / "Project List"), and the backend, which reuses pages by
-  name + platform, creates one Page per name — duplicates the reconciliation pass cannot always see. Scoped
-  runs (one outcome, a few scenarios) may pass `--no-page-registry` to skip this gate.
-- Sub-agents copy registry names and types exactly and report screens missing from it as `newPages`; after
-  each batch the parent adds those to the registry (name, type, `sourceFile`, citations) before the next batch.
+**Page registry** (`existingpages.json` / scoped variant, built or refreshed by this skill in Phase 0d):
+- Set `pageRegistryPath` to its absolute path. Parallel sub-agents otherwise name the same screen differently
+  ("Projects Page" / "Project List"), and the backend, which reuses pages by name + platform, creates one Page per
+  name — duplicates the reconciliation pass cannot always see. There is no way to skip it, scoped runs included
+  (they build a scoped registry instead).
+- Sub-agents copy registry names and types exactly and report screens missing from it as `newPages` and overlays
+  missing from it as `newOverlays`; after each batch the parent adds those to the registry (a page: name, type,
+  `sourceFile`, citations; an overlay: into its page's `overlays`) before the next batch. A `newPages` entry that is
+  an overlay (named "… Dialog" / "… Modal" / "… Drawer", or citing an overlay file) goes into its page's `overlays`,
+  never in as a page.
 - Entries with `"id": null` are registered but not yet in the graph:
   include them by name in the bulk payload (create), then write the real
   ID back in blocking gate 5.
@@ -635,19 +662,18 @@ platform) and leave the old ones behind. Take up to 5 entries with a
 non-null `id` from the component registry (and from the page registry when
 set), call `Get_Design_Nodes_By_Label(uuid, label: "Component" | "Page",
 filters: {"id": {"$in": [...]}})`, and compare `platformKey(node.platform)`
-with `PLATFORM_KEY`. Any mismatch → STOP:
+with `PLATFORM_KEY`. Any mismatch → rebuild both registries now (Phase 0d steps 1–3, **overwrite** mode, not
+merge — the old ids point at nodes on the wrong platform), log it, and run the check again; still mismatched → STOP:
 ```
 The component/page registry was built on platform "<found>", but this run
-designs on "<PLATFORM_KEY>". Re-run /breeze:generate-component-registry
-(and /breeze:generate-page-registry) so the registry nodes sit on
-"<PLATFORM_KEY>", then run this skill again.
+designs on "<PLATFORM_KEY>", and rebuilding the registries did not fix it.
+Check designGraph.platform in .breeze.json, then run this skill again.
 ```
 No returned node (ids not in the graph yet) → nothing to check.
 
-> **⛔ Component registry is REQUIRED.** The sub-agent selects
-> components from the registry — it does not classify from scratch.
-> Without a pre-populated registry, the sub-agent has nothing to
-> select from. Run `/breeze:generate-component-registry` first.
+> **⛔ Both registries are REQUIRED.** The sub-agent selects
+> components and pages from them — it does not classify from scratch.
+> Phase 0d builds them; never spawn a sub-agent with either path `"none"`.
 
 ### Sub-Agent Prompt Template
 
@@ -671,8 +697,8 @@ Read `references/design-structuring-agent.prompt.md` and substitute:
 | `{{sync_script}}` | absolute path to `<pluginRoot>/skills/shared/sync/sync_nodes.py` — the sub-agent writes each scenario with it |
 | `{{output_dir}}` | `{OUTPUT_BASE}/` |
 | `{{skill_references_path}}` | absolute path to references directory |
-| `{{component_registry_path}}` | absolute path to `existingcomponents.json`, or `"none"` |
-| `{{page_registry_path}}` | absolute path to `existingpages.json`, or `"none"` |
+| `{{component_registry_path}}` | absolute path to `existingcomponents.json` (always set — Phase 0d) |
+| `{{page_registry_path}}` | absolute path to `existingpages.json` (always set — Phase 0d) |
 | `{{mode}}` | `live` or `dry-run` |
 | `{{app_suffix}}` | `APP_SUFFIX` (e.g., `" [Source Web]"` or `""`) |
 | `{{platform_id}}` | `PLATFORM_ID` (e.g., `"source-web"` or `""`) — registry/output scoping only, never written on nodes |
@@ -819,6 +845,9 @@ Filter to platform, then group by `(platform, name, pageType)`, merge
 true duplicates. Then group by **cited file** (`citations[].reference`): two Pages citing the same file are the
 same screen under two names (or one name with two types) — keep the one whose name is in the page registry, move
 the other's Flow / Component links to it, delete it (sync-nodes `move` + `delete`), and log the pair.
+Finally, list Pages that are overlays — named in a registry page's `overlays` (or its `legacyPage`), or reported by
+`validate-design-graph` as "looks like an overlay" — under "Pages that should be components" in the summary. Do not
+delete or convert them here: they may hold links from earlier runs, and the clean-up is the user's call.
 
 ### 4c. Component Reconciliation
 
