@@ -307,3 +307,27 @@ def test_review_flags_a_panel_parent_and_name_only_matches(tmp_path):
     assert {"R1", "R5"} <= set(r["review"])
     p = json.loads((tmp_path / "run" / "plan.json").read_text())
     assert p["repairs"][0]["review"]                         # pages to review come first
+
+
+def test_several_pages_per_batch_keep_unique_refs(tmp_path):
+    p = run_plan(tmp_path, base_graph(), page_registry={"U|LIST|Web": {"name": "Users List", "kind": "route",
+        "overlays": [{"name": "X", "legacyPage": "Archive User Dialog", "kind": "dialog"}]}})
+    single = len(os.listdir(tmp_path / "run" / "ops"))
+    idx = tmp_path / "index"
+    reg = tmp_path / "page_registry.json"
+    out = subprocess.run([sys.executable, SCRIPT, "plan", "--index", str(idx), "--out", str(tmp_path / "run2"),
+                          "--page-registry", str(reg), "--pages-per-batch", "10"], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    files = os.listdir(tmp_path / "run2" / "ops")
+    assert len(files) == 1 and single == len(p["repairs"]) > 1
+    ops = json.loads((tmp_path / "run2" / "ops" / files[0]).read_text())["nodes"]
+    refs = [o["ref"] for o in ops if o["op"] == "create"]
+    assert len(refs) == len(set(refs))
+
+
+def test_existing_orphan_components_are_reported(tmp_path):
+    g = base_graph()
+    g["Component"].append(comp("lost", "Old Banner", "MOLECULE", []))
+    p = run_plan(tmp_path, g)
+    assert p["summary"]["orphanComponentsBackendWillPrune"] == 1 and p["orphanComponents"] == ["Old Banner"]
+    assert "already on no page" in (tmp_path / "run" / "plan.md").read_text()

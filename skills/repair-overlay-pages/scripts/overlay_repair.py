@@ -346,8 +346,8 @@ def plan(a):
             if links:
                 ops.append({"op": "update", "label": "Page", "ref": par, "links": links})
         if create:
-            refs["overlay"] = "ov1"
-            op = {"op": "create", "label": "Component", "ref": "ov1", "ifExists": "reuse",
+            refs["overlay"] = f"ov-{pid}"     # unique, so several pages can share one batch
+            op = {"op": "create", "label": "Component", "ref": refs["overlay"], "ifExists": "reuse",
                   "set": {k: v for k, v in create.items() if v not in (None, "", [])},
                   "links": [{"label": "Page", "refs": parents}]}
             if actions:
@@ -428,18 +428,29 @@ def plan(a):
 
     repairs.sort(key=lambda r: (not r["review"], (r["name"] or "").lower()))
     os.makedirs(os.path.join(a.out, "ops"), exist_ok=True)
-    for n, r in enumerate(repairs, 1):
-        r["batch"] = f"ops/{n:03d}-{slug(r['name'])}.json"
-        with open(os.path.join(a.out, r["batch"]), "w", encoding="utf-8") as f:
-            json.dump({"nodes": r["ops"]}, f, indent=1, ensure_ascii=False)
+    size = max(1, a.pages_per_batch)
+    for n, start in enumerate(range(0, len(repairs), size), 1):
+        group = repairs[start:start + size]
+        name = f"ops/{n:03d}-{slug(group[0]['name'])}" + (f"-and-{len(group) - 1}-more" if len(group) > 1 else "") + ".json"
+        for r in group:
+            r["batch"] = name
+        with open(os.path.join(a.out, name), "w", encoding="utf-8") as f:
+            json.dump({"nodes": [op for r in group for op in r["ops"]]}, f, indent=1, ensure_ascii=False)
+
+    # The backend's Page delete prunes EVERY Component of the project that no Page or Component contains — not only
+    # the deleted page's children. Components already orphaned before this run disappear with the first delete.
+    already_orphan = sorted((c.get("name") or c["id"]) for c in g.comps.values()
+                            if not as_list(c.get("pageIds")) and not c.get("parentComponentId"))
     case_count = collections.Counter(c for r in repairs for c in r["cases"])
     summary = {"pages": len(g.pages), "overlayPages": len(overlays), "routeExempt": exempt, "kept": len(keep),
                "ready": len(repairs), "unresolved": len(unresolved),
                "unresolvedBy": dict(collections.Counter(u["reason"] for u in unresolved)),
                "cases": {k: case_count[k] for k in CASES if case_count[k]}, "scenariosTouched": len(scenarios),
-               "review": dict(collections.Counter(x for r in repairs for x in r["review"]))}
+               "review": dict(collections.Counter(x for r in repairs for x in r["review"])),
+               "batches": len({r["batch"] for r in repairs}),
+               "orphanComponentsBackendWillPrune": len(already_orphan)}
     out = {"summary": summary, "caseLegend": {**CASES, **UNRESOLVED, **REVIEW}, "repairs": repairs, "unresolved": unresolved,
-           "scenarios": scenarios}
+           "scenarios": scenarios, "orphanComponents": already_orphan}
     with open(os.path.join(a.out, "plan.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
     with open(os.path.join(a.out, "unresolved.json"), "w", encoding="utf-8") as f:
@@ -456,6 +467,12 @@ def render(p):
               f"{s['unresolvedBy'] or ''} · scenarios touched {s['scenariosTouched']}", "", "## Cases", "",
               "| Code | Pages | Meaning |", "|---|---|---|"]
     lines += [f"| {k} | {v} | {p['caseLegend'][k]} |" for k, v in s["cases"].items()]
+    if s.get("orphanComponentsBackendWillPrune"):
+        lines += ["", f"## ⚠ {s['orphanComponentsBackendWillPrune']} components are already on no page",
+                  "", "The backend deletes every such component of the project on the first Page delete of this run "
+                  "(not only the repaired pages' children). Re-link the ones to keep, or accept their removal, before "
+                  "writing: " + ", ".join(p.get("orphanComponents", [])[:30])
+                  + (" …" if len(p.get("orphanComponents", [])) > 30 else "")]
     if s.get("review"):
         lines += ["", "## Review before writing", "", "| Code | Pages | Why |", "|---|---|---|"]
         lines += [f"| {k} | {v} | {p['caseLegend'][k]} |" for k, v in sorted(s["review"].items())]
@@ -534,6 +551,8 @@ def main():
     pl.add_argument("--parents")
     pl.add_argument("--keep")
     pl.add_argument("--min-confidence", choices=["high", "medium"], default="medium")
+    pl.add_argument("--pages-per-batch", type=int, default=1,
+                    help="overlay pages per sync-nodes request (one transaction each); default 1")
     ve = sub.add_parser("verify")
     ve.add_argument("--before", required=True)
     ve.add_argument("--after", required=True)

@@ -45,7 +45,9 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
   to it, actions go to the overlay component, then the overlay page is deleted (one sync-nodes transaction per page).
   Parents come from the code (registries, code graph) then the flows, per flow (shared dialogs split by flow);
   unclear pages are listed, never guessed. `overlay_repair.py plan` tags every before → after case and lists every
-  touched scenario before → after; `verify` checks no step, component, action or flow was lost. 17 tests.
+  touched scenario before → after; `verify` checks no step, component, action or flow was lost. Warns about
+  components already on no page (the backend prunes them on any Page delete); `--pages-per-batch` groups pages per
+  request. 21 tests.
 - `validate-design-graph`: `overlay_pages` (P1) flags Pages that are really a dialog, drawer, side panel, tab, section
   or wizard step, from their cited code file, the page and component registries (new optional `--page-registry` /
   `--component-registry` flags), their name, a file shared with another Page, and their description. Each finding has a

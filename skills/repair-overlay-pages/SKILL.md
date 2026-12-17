@@ -76,8 +76,12 @@ REST label pages, not the MCP "complete graph" tools (they cap silently). Citati
 ```bash
 python3 <pluginRoot>/skills/repair-overlay-pages/scripts/overlay_repair.py plan --index <run>/before --out <run>/run \
   --page-registry <existingpages.json> --component-registry <existingcomponents.json> \
-  [--parents <run>/parents.json] [--keep <run>/keep.json] [--min-confidence medium]
+  [--parents <run>/parents.json] [--keep <run>/keep.json] [--min-confidence medium] [--pages-per-batch 20]
 ```
+
+`--pages-per-batch` puts several overlay pages in one sync-nodes request (one transaction; the backend has no op
+limit, 10 MB body). Use 1 for the first project and while reviewing; 20 once the plan is trusted — a refused batch
+then holds back all its pages, so split it to find the bad one.
 
 It finds the overlay pages with the same detector as `validate-design-graph` (`overlay_pages`: cited code file,
 registries, name, shared file; Pages the page registry lists as routes are exempt; popup windows are pages and are
@@ -127,6 +131,9 @@ For each page in `unresolved.json` (reason U1 — several or no candidates, U2 �
 Show from `plan.md`:
 
 - the totals line, the **case table** (below) with counts, and the unresolved count by reason;
+- **components already on no page** (`orphanComponents`): the backend's Page delete prunes every component of the
+  project that no page or component contains — not only the repaired pages' children — so these disappear with
+  the first write. Re-link the ones to keep (a reuse `create` with a Page link) or get an explicit OK to lose them;
 - 10 ready pages across different cases: overlay → parent(s), steps moved, components moved, the batch file;
 - **Scenarios before → after**: every scenario whose steps move, with the pages its steps sit on before and after.
   Each must still reach every step it had; no scenario may lose a page that was a real screen.
@@ -196,7 +203,7 @@ The planner tags each repair with the cases it hit (`cases` in `plan.json`, colu
 | A2 | actions on the overlay page, several organisms | linked to the organism with the most actions (listed for review) |
 | U1–U5 | no parent for a flow · on no flow · parent on another platform · parent loop · a step would land on no page | **not written** — Phase 4 |
 
-Order inside every batch: parent page links (flows, steps) → overlay component create / update → component
+Several pages in one batch never share a created ref (`ov-<page id>`). Order inside every batch: parent page links (flows, steps) → overlay component create / update → component
 moves → action links → delete the overlay page. A design delete prunes children no other node references, so
 nothing may still hang only on the overlay when it is deleted.
 
