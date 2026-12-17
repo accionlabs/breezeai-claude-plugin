@@ -23,7 +23,9 @@ impact   Lists the files changed in <range> (git diff --name-status, renames fol
          repo folder name), e.g. "breezeai-backend". Files cited by more than --shared-threshold scenarios
          are flagged "shared": check their hunks before treating their scenarios as changed.
          --grep <regex> (repeatable): also list scenarios whose nodes NAME a removed / renamed identifier (env
-         var, config key, route, error message) — text the citations cannot find.
+         var, config key, route, error message) — text the citations cannot find. Design Pages are searched
+         too (routes, description, name; a term also matches literally): hits come back in otherNodes as
+         "Page:<id>" with "text:<match>" entries, not file paths.
 repos    REST fallback for the MCP Call_List_Repositories_ (prefer the MCP tool): one row per repo with
          _id, name, gitBranch, repoUrl, commitId, ontologyCommitId, fileGraphStatus. Use it when the MCP
          server is older and its answer has no ontologyCommitId field.
@@ -244,11 +246,21 @@ def verify(a):
             report["deletesStillPresent"].append({"label": op["label"], "id": op["ref"]})
         if op["op"] == "update":
             for k, v in (op.get("set") or {}).items():
-                if isinstance(v, str):
+                if isinstance(v, (str, list)):
                     last[(op["label"], op["ref"], k)] = v
     for (label, ref, k), v in last.items():
         n = now.get(ref)
-        if n is not None and k in n and n[k] != v:
+        if n is None or k not in n:
+            continue
+        if isinstance(v, list):   # a list field (Page.routes): `set` replaces it; order does not matter
+            # The backend stores a cleaned list (trimmed, deduped, blanks dropped) and ignores an empty one.
+            sent = sorted({str(x).strip() for x in v if str(x).strip()})
+            if not sent:
+                continue
+            differs = sorted({str(x).strip() for x in as_list(n[k])}) != sent
+        else:
+            differs = n[k] != v
+        if differs:
             report["updatesNotApplied"].append({"label": label, "id": ref, "field": k})
     # design coverage of new functional nodes (only when the after export has both sides)
     if after.get("Step") and after.get("UserJourney") is not None:
@@ -310,11 +322,14 @@ def impact(a):
             else:
                 other[f"{label}:{h['id']}"].add(paths[-1])
     # Text search: a removed / renamed identifier (env var, config key, constant, route, message) the graph names
-    # in descriptions and Api urls, whether or not the node cites the changed file.
+    # in descriptions, Api urls and Page routes, whether or not the node cites the changed file.
     grep_hits = collections.defaultdict(set)
     if a.grep:
         import re
-        pat = re.compile("|".join(a.grep))
+        try:
+            pat = re.compile("|".join(a.grep))
+        except re.error:   # a route like /:id(\d+) is not a valid pattern: match every term literally
+            pat = re.compile("|".join(map(re.escape, a.grep)))
         for label in ("Scenario", "Step", "Action", "Api"):
             for n in nodes.get(label, []):
                 text = " ".join(str(n.get(k) or "") for k in ("scenario", "step", "action", "description", "url",
@@ -325,6 +340,16 @@ def impact(a):
                     if sid:
                         scenarios[sid].add(f"text:{m.group(0)}")
                         grep_hits[sid].add(f"{label}:{n['id']}")
+        # Pages have no scenario: a hit (a route the diff changed) goes to otherNodes.
+        for n in nodes.get("Page", []):
+            routes = n.get("routes") or ""
+            routes = " ".join(map(str, as_list(routes))) if isinstance(routes, list) or routes.startswith("[") else routes
+            text = " ".join([routes, str(n.get("description") or ""), str(n.get("name") or "")])
+            # Routes hold regex characters ("/index.php?module=X", "/:id(\d+)"): a term also matches literally.
+            m = pat.search(text)
+            hit = m.group(0) if m else next((g for g in a.grep if g in text), None)
+            if hit:
+                other[f"Page:{n['id']}"].add(f"text:{hit}")
     sc_out = []
     for sid, fs in sorted(scenarios.items(), key=lambda kv: -len(kv[1])):
         s = by_id[sid][1]

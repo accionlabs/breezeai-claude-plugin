@@ -110,7 +110,8 @@ against `EXISTING_DESIGN`: a journey / flow / page / component that still descri
 (only changed fields set; unchanged ones `"_context": true`), new ones have no `id`, and ones whose UI was removed
 go to a root `"deletes"` list (`{"label", "id", "reason"}`); a component that moved to another page keeps its `id`
 and gets a `move` op (`links` = new page, `unlink` = old page) in root `"extraOps"`. Components shared with other pages are never deleted
-here — only moved off this scenario's page. With `WRITE: no`, write each payload to disk and skip 3f; the
+here — only moved off this scenario's page. A Page's `routes` is replaced whole by an update: set it only when you
+know the page's full list and it differs from the stored one (or the Page has none); never send a subset. With `WRITE: no`, write each payload to disk and skip 3f; the
 update-graph skill writes them.
 
 In update mode the parent may pass `SCENARIOS_FILE` (the scenarios after the functional write, with step / action
@@ -175,14 +176,16 @@ that page opens. Parallel agents design the same screens, and the backend reuses
   A popup that opens as a window of its own (`window.open`, its own URL) is a page.
 - **A screen in the registry is written with its registry `name` and `pageType`, copied exactly** (never
   "X Page" for registry "X", never another type). Match by `sourceFile` / `routes`, not by your own name for it.
-  Use its `citations` as-is.
+  Use its `citations` as-is, and its `routes` (the full list, copied exactly) as the Page's `routes`.
 - **An overlay in a page's `overlays` is written as an ORGANISM on that page with its registry `name`, copied
   exactly**, citing its `sourceFile`. An entry with `legacyPage` is an old Page node for the same overlay: do not link
   steps to that Page. A component-registry entry with `kind` (dialog, drawer, panel, tab, step) goes on the page(s)
   in its `openedFrom`, never on a page of its own.
 - A screen you need that is **not** in the registry: name it with the registry's naming rules
-  (`generate-page-registry` Step 2), create it, and list it under `newPages` in your summary line so the parent
-  adds it to the registry. An overlay that is not in the registry: name it the same way, create it as an ORGANISM on
+  (`generate-page-registry` Step 2), create it, and list it under `newPages` (with its `routes`) in your summary
+  line so the parent adds it to the registry. Its `routes` are every router path that renders its file, absolute
+  (child paths joined to their parents' paths), dynamic segments as the router writes them (`/orders/:id`). Never
+  invent a route; leave `routes` out when you cannot find it. An overlay that is not in the registry: name it the same way, create it as an ORGANISM on
   its page, and list it under `newOverlays` as `{page, name, kind, sourceFile}`.
 - Do not edit `existingpages.json`; the parent owns it.
 
@@ -905,7 +908,7 @@ UserJourney (1:1 with scenario, scenarioId required)
       "name": "...", "platform": "...", "modality": "WEB", "entryPoint": "...", "exitPoint": "...",
       "stepIds": ["..."],
       "pages": [{
-        "name": "...", "platform": "...", "pageType": "FORM", "stepIds": ["..."],
+        "name": "...", "platform": "...", "pageType": "FORM", "routes": ["/settings"], "stepIds": ["..."],
         "citations": [{"type": "code", "reference": "<code-node-id>"}],
         "components": [
           { "name": "...", "platform": "...", "type": "TEMPLATE", "layoutType": "FLEX", "supportingComponents": ["..."],
@@ -935,6 +938,7 @@ Cite the source file the node was derived from. Format:
 - UserJourney names may repeat across personas — the UJ is keyed by its `scenarioId`, so use the scenario name as-is (no persona qualifier)
 - `pageType` and `modality` MUST be UPPERCASE
 - Pages have NO `actionIds` — actions map to Components only
+- Page `routes`: the registry entry's `routes`, or the router paths found for a new page; omit when unknown
 - Every stepId/actionId must appear in at least one design node
 
 **Template assignment:**

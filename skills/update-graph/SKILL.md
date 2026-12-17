@@ -145,6 +145,8 @@ python3 <pluginRoot>/skills/update-graph/scripts/graph_index.py impact --index <
 Files cited by many scenarios (config, storage client, base classes) come back flagged `"shared": true`; their
 scenarios are candidates only. `--grep` adds scenarios whose node text *names* an identifier the diff removed or
 renamed (an env var, config key, route, error message), which citations alone miss (`textHits` per scenario).
+Design Pages are searched too (their `routes`, description and name; each term also matches literally, so a route
+with `?` or `(` is found as written): a Page hit comes back in `otherNodes` as `Page:<id>` with `text:<match>`.
 
 Gives, per changed file, the scenarios (functional), design nodes and architecture nodes that cite it, and the
 `uncovered` files no node cites. Then decide per unit, reading the diff hunks:
@@ -155,6 +157,7 @@ Gives, per changed file, the scenarios (functional), design nodes and architectu
 | Entry point changed (handler, its services, validation, messages, fields) | the scenarios that cite the touched files, plus the EP's scenarios found by `Functional_Graph_Search` on the route/handler | pages/components of those scenarios | the component's description / technology / links |
 | Entry point removed | its scenarios → delete (with `--prune`), else review list | its journeys/pages → delete or review | component → delete or review |
 | Shared code changed (util, model, client) | scenarios citing it **and** whose behaviour the hunk changes (read it; most shared edits change nothing visible) | as functional | as functional |
+| Route path changed / added / removed in a router file (same screen) | — | a mechanical `update` of the Page's `routes` (its full new list); find the Page by its old route in the index (`Page.routes`, `impact --grep`), or — for an added route or a Page with no `routes` yet — by the registry entry's `id` / `sourceFile` | — |
 | Config / env var / constant renamed or removed | the nodes whose text names it (`--grep`): a targeted text edit of those fields only, ancestors as `_context`; no agent re-run | — | the component's configuration text |
 | Bug fix that makes code do what it already claimed (no new route, field, rule, message or side effect) | skip — say why in the report | skip | skip |
 | Schema change (migration, ORM entity, DDL, mapping) | only if behaviour changes | — | `schema`: the DataLake's tables / columns / indexes / FKs |
@@ -233,6 +236,9 @@ actions the functional write creates, so it runs **after** the functional write:
    is left as it is (no delete or convert in an update run) and named in the report under "Pages that should be
    components".
 3. Deleting a scenario deletes its UserJourney (server cascade): do not list those journeys as deletes.
+4. A router-only path change (the screen itself unchanged) needs no agent: a mechanical `update` with
+   `set: {"routes": [<full new list>]}` on the Page found by its old route in the index, or by the registry entry's
+   `id` / `sourceFile` when the Page has no matching route yet (`set` replaces the list).
 
 Then dry-run, show the design plan (Phase 5) and write it like the other ontologies.
 

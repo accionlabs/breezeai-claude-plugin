@@ -512,8 +512,9 @@ Build the reuse registries once for this run (not per-scenario):
   indexed by `(name, modality, routeSignature)` where
   `routeSignature` is the ordered list of route paths in the flow
 - **Page registry** — `Get_Design_Nodes_By_Label(label: "Page")`,
-  indexed by `(name, pageType, modality, routePath,
-designSystemRef)`
+  indexed by `(name, pageType, modality, designSystemRef)` and, as a
+  multi-map, by `(route, modality)` — one key per entry of each Page's
+  `routes`, exact string match (no `:id` normalisation)
 
 These are the same registries Step 2b needs. Build them here, cache
 them, and let Step 2b reuse the cached result instead of re-querying.
@@ -522,7 +523,8 @@ them, and let Step 2b reuse the cached result instead of re-querying.
 and stop at the first match:
 
 1. **Route signature match** — existing flow has the same ordered set
-   of route paths (regardless of name) → REUSE
+   of route paths (regardless of name) → REUSE. A page with several
+   `routes` contributes the route that matched, else its first
 2. **Exact `(name, modality)` match** — same name (case-insensitive,
    stem-normalized) and same modality → REUSE
 3. **Semantic + overlap match** — ≥70% of the discovered pages exist
@@ -533,8 +535,8 @@ and stop at the first match:
 
 **For each Page in the UI Discovery Map**, priority order:
 
-1. **Route path match** — existing page already has this
-   `routePath` + `modality` → REUSE
+1. **Route match** — an existing page's `routes` holds this route
+   (exact string) + `modality` → REUSE
 2. **Exact `(name, pageType, modality)` match** → REUSE
 3. **Same `designSystemRef` and route component file** → REUSE
 4. **Semantic name match in same `pageType` + `modality`** (e.g.
@@ -548,14 +550,14 @@ Scenario: Login with Email
   flow candidates:
     Flow "Password login"                                   [REUSE existing: "Login with Password" — route-signature match]
       pages:
-        /login       → Page "Sign In"                       [REUSE by routePath]
+        /login       → Page "Sign In"                       [REUSE by routes]
         /dashboard   → Page "Dashboard"                     [REUSE by (name, pageType)]
       steps: Enter Credentials → Validate & Redirect
     Flow "Magic link login"                                 [NEW]
       pages:
         /login        → Page "Sign In"                      [REUSE — already above]
         /check-email  → Page "Check Email"                  [NEW]
-        /verify       → Page "Verify Email"                 [REUSE by routePath]
+        /verify       → Page "Verify Email"                 [REUSE by routes]
         /dashboard    → Page "Dashboard"                    [REUSE — already above]
       steps: Enter Credentials → (Email sent) → Validate & Redirect
 ```
@@ -645,7 +647,7 @@ in Step 3b to avoid duplicating flows across scenarios.
 
 If not already cached from Step 1.5d, query `Get_Design_Nodes_By_Label`
 (label=`Page`). Index by `(name, pageType, modality)` AND
-`(routePath, modality)`. Used in Step 3b to avoid duplicating pages
+`(route, modality)` for each entry of the Page's `routes`. Used in Step 3b to avoid duplicating pages
 across scenarios.
 
 **Component Registry:**
@@ -887,7 +889,8 @@ to `.breeze/analyze-design/<scenario-slug>.json`:
    "flows": [
     {"name": "Order Cancellation", "platform": "<platform>", "modality": "WEB", "stepIds": ["<step id>"],
      "pages": [
-      {"name": "Order Details", "platform": "<platform>", "pageType": "DETAIL", "modality": "WEB", "stepIds": ["<step id>"],
+      {"name": "Order Details", "platform": "<platform>", "pageType": "DETAIL", "modality": "WEB",
+       "routes": ["/orders/:id"], "stepIds": ["<step id>"],
        "components": [
         {"name": "Cancel Order Panel", "platform": "<platform>", "type": "ORGANISM", "actionIds": ["<action id>"],
          "supportingComponents": ["Button", "Confirm Dialog"], "citations": [ … ]}]}]},
@@ -907,6 +910,8 @@ their ORGANISM `supportingComponents`.
   by `id` is sent as an update, which does not add links
 - **Same `platform` on every node** — the journey's platform (see *Resolve platform config*); reuse only matches on
   that platform
+- **Page `routes`** — the absolute router path(s) that render the page, as the router writes them; a new page with
+  no code (from Jira / Figma / text) gets `routes` only when the source states them — never invent one
 - **Component supportingComponents** — ORGANISM → MOLECULE/ATOM, MOLECULE → ATOM, ATOM → `[]`
 - **Reused components** — include with `designSystemRef`
 - **Multi-modality** — separate Flow entries per modality under the same UserJourney

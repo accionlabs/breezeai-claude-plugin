@@ -647,7 +647,7 @@ All registries are **platform-scoped** when `PLATFORM_ID` is set:
   (they build a scoped registry instead).
 - Sub-agents copy registry names and types exactly and report screens missing from it as `newPages` and overlays
   missing from it as `newOverlays`; after each batch the parent adds those to the registry (a page: name, type,
-  `sourceFile`, citations; an overlay: into its page's `overlays`) before the next batch. A `newPages` entry that is
+  `routes`, `sourceFile`, citations; an overlay: into its page's `overlays`) before the next batch. A `newPages` entry that is
   an overlay (named "… Dialog" / "… Modal" / "… Drawer", or citing an overlay file) goes into its page's `overlays`,
   never in as a page.
 - Entries with `"id": null` are registered but not yet in the graph:

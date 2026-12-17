@@ -181,6 +181,7 @@ If validation fails, log warning and **re-run Step 3b greps** for this scenario 
      "id": "<real-uuid>",
      "stepIds": ["step-3"],
      "pageType": "dashboard",
+     "routes": ["/dashboard"],
      "sourceFile": "src/pages/dashboard/dashboard.component.ts",
      "citations": [{"type": "code", "reference": "<code-node-id>"}]
    }

@@ -546,6 +546,8 @@ UserJourney (1:1 with functional Scenario, scenarioId required)
 - TEMPLATEs can only reference ORGANISMs in `supportingComponents`
 - `supportingComponents` minimum: TEMPLATE >= 2, ORGANISM >= 2, MOLECULE >= 2, ATOM = 0
 - Pages must NOT have `actionIds` — actions map to Components only
+- Page `routes` is optional (not checked as missing): the page's URL path pattern(s) as in the router, each
+  absolute (starts with `/`), dynamic segments as written (`/orders/:id`)
 
 **Enum values (UPPERCASE only):**
 - `modality`: WEB, MOBILE, TABLET, DESKTOP, VOICE, API, KIOSK, WATCH, TV

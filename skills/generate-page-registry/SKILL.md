@@ -121,7 +121,11 @@ Choose 1 or 2:
 ```
 
 Default: 1 (merge). Never drop an entry whose `id` is a real node ID
-without asking.
+without asking. A kept entry keeps its `id`, `name` and `pageType`; its
+`routes` and `sourceFile` are refreshed from the current router. Match a
+kept entry to the current router by `sourceFile`, then by any of its
+`routes`, then by `name` — so a screen whose file moved or whose path
+changed keeps its entry instead of getting a duplicate.
 
 ---
 
@@ -137,7 +141,11 @@ handle:
   `paths` / bundler `resolve.alias` to the real file.
 
 For every route, record: `path`, the page file, the guard (protected or
-public, roles), and the parent layout. **Skip** redirects, wildcard / 404
+public, roles), and the parent layout. `path` is absolute: join a nested /
+child route's path to its parents' paths (Angular `children` /
+`loadChildren`, React Router nested `<Route>`, Vue `children`), e.g.
+`ontology` → `:id` → `design` is `/ontology/:id/design`. Keep dynamic
+segments as the router writes them. **Skip** redirects, wildcard / 404
 routes and layout-only routes (they render only an outlet).
 
 ### 1b. Overlays (dialogs, drawers, sheets, side panels)
@@ -250,6 +258,7 @@ its `overlays` list:
   writes the real node ID here (blocking gate 5). Merge mode keeps
   existing IDs.
 - `stepIds` starts empty; `generate-design-from-ui` appends to it.
+- `routes` (absolute) are written onto the design Page node as its `routes`.
 - `usedByScenarios` is filled in scoped mode only.
 
 Write the file once, after all pages are classified.
