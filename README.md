@@ -131,6 +131,7 @@ Both new skills resolve their target repo in this order: explicit path arg → `
 | Skill | Command | Description |
 |-------|---------|-------------|
 | **Validate Functional Graph** | `/breeze:validate-functional-graph` | Validate the functional graph against source documents — coverage, duplicates, persona quality, citation traceability |
+| **Repair Overlay Pages** | `/breeze:repair-overlay-pages [ui-repo-path] [--min-confidence high\|medium] [--dry-run]` | Fixes design graphs where dialogs, drawers, side panels, tabs or wizard steps were saved as Pages: each becomes a component on the page that opens it, which takes its place in every flow and gets its steps. Parents come from the code (registries, code graph) then the flows; unclear ones are asked, never guessed. Plans every case and every touched scenario before → after, dry-runs, writes one transaction per page on approval, verifies after. |
 | **Generate Code** | `/breeze:generate-code [TICKET-KEY \| feature \| ui \| backend \| fullstack] [persona]` | Generate code and tests from the functional + code graphs. **Ticket mode**: pass a Jira key and it implements the ticket's saved Scope Analysis in the existing codebase, changing only the files in scope. **Selective** (single scenario/feature) or **full-app**: pick the persona — a **System** persona generates a **backend**, any non-System (human) persona generates the **user-facing UI**, and a mixed selection generates **fullstack**. Confirms the tech stack first, then for full builds runs orchestration mode — scaffold a shared foundation once and fan out one module-builder sub-agent per feature domain (`breeze:app-ui-module-agent` / `breeze:app-backend-module-agent`) with action-level coverage, then integrate + build + smoke-test + QA. |
 | **Generate Docs** | `/breeze:generate-docs` | Document the system from the functional graph: a functional requirements document (FRD) grouped by persona, with citations — Markdown, HTML, Word or PDF |
 
@@ -147,7 +148,7 @@ First-time onboarding of a brownfield project (any size — one repo to hundreds
     P4 generate-functional-from-{ui,backend,aspnet-webforms,php,metadata}   # per run group, with live outcome names
     P5 scripts/join.py + /breeze:validate-functional-graph              # G6
     P6 /breeze:generate-architecture       # in parallel, any time after P2
-    P7 generate-page-registry → generate-component-registry → generate-design-from-ui → validate-design-graph · G7
+    P7 generate-design-from-ui (builds component + page registries) → validate-design-graph · G7
     P8 .breeze/report.md                   # every phase, counts, join findings, all auto-decisions
   /breeze:generate-docs
 

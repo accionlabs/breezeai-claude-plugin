@@ -465,7 +465,9 @@ For each fix type:
   or mark as intentionally distinct. For merges, `move` each child of the
   duplicate to the surviving node, then `delete` the duplicate — in the same
   batch, so the merge lands whole or not at all
-- **Pages that should be components (`overlay_pages`):** never automatic — confirm each Page with the user (show its
+- **Pages that should be components (`overlay_pages`):** for more than a handful, use `/breeze:repair-overlay-pages`
+  (plans every case, resolves parents from the code, one transaction per page, verifies). For a few by hand: never
+  automatic — confirm each Page with the user (show its
   signals; read its cited file when the confidence is medium or low). For a confirmed one, in one batch: `create`
   (or reuse) an ORGANISM with the overlay's name — the component registry's name for its file when there is one —
   on the parent page (`suggestedParent`, or the page whose code opens it); link the Page's steps to the parent page

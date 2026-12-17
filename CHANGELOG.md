@@ -40,6 +40,12 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
   report without changing them.
 
 ### Added
+- `/breeze:repair-overlay-pages`: fixes existing graphs where overlays were saved as Pages. Each becomes a component
+  on the page that opens it; the parent page joins every flow the overlay was on and gets its steps, components move
+  to it, actions go to the overlay component, then the overlay page is deleted (one sync-nodes transaction per page).
+  Parents come from the code (registries, code graph) then the flows, per flow (shared dialogs split by flow);
+  unclear pages are listed, never guessed. `overlay_repair.py plan` tags every before → after case and lists every
+  touched scenario before → after; `verify` checks no step, component, action or flow was lost. 17 tests.
 - `validate-design-graph`: `overlay_pages` (P1) flags Pages that are really a dialog, drawer, side panel, tab, section
   or wizard step, from their cited code file, the page and component registries (new optional `--page-registry` /
   `--component-registry` flags), their name, a file shared with another Page, and their description. Each finding has a
