@@ -10,6 +10,22 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.23.0] — 2026-12-16
+
+### Added
+- `/breeze:generate-functional-from-php` and `breeze:php-monolith-flow-structuring-agent`: both halves of the functional
+  graph for server-rendered PHP applications, with full support for SuiteCRM / SugarCRM CE. Scripts read fields, related
+  lists, actions and hooks from the module metadata, draft the framework's common flows, and validate and write the result.
+- `php_design.py`: design graph for the same applications from the finished human payloads, without an agent per outcome.
+- `php_vardefs_to_ddl.py`: approximate DDL from vardefs for `/breeze:generate-architecture`.
+- onboard-project routes PHP monoliths to the new skill.
+
+### Fixed
+- `join.py` dropped the query string, so every URL of a PHP front controller (`index.php?module=…&action=…`,
+  `?entryPoint=…`) counted as the same route. The parameters that pick the handler are now part of the key.
+- `sync_nodes.py` and `join.py` keep one connection open, and retry a dropped connect after 3 seconds. On a network that
+  dropped about half of all new connections, a functional write went from over 10 minutes to about 45 seconds.
+
 ## [3.22.0] — 2026-12-16
 
 ### Changed
