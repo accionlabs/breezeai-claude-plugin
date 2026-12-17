@@ -469,7 +469,12 @@ descriptions as search terms. Find:
    relevant to the scenario (stop at unrelated routes or when the
    scenario goal is reached) to form one or more **flow paths**.
 3. **Pages along each path** — each distinct route reached on the way
-   to completing the scenario is a page candidate.
+   to completing the scenario is a page candidate. **Only routes are
+   pages:** a modal, dialog, drawer, side panel, tab, section or wizard
+   step on a route is a component (ORGANISM; a confirmation is a
+   MOLECULE) on that route's page, even with its own form or list. A
+   step done in one maps to that page; its actions map to the component.
+   A wizard whose steps each have a route is one page per route.
 4. **Step → page mapping** — map each functional step to the page(s)
    on which it is implemented (a step can span multiple pages; a page
    can host multiple steps).
@@ -480,7 +485,7 @@ Emit a **UI Discovery Map** per scenario:
 Scenario: Login with Email
   entries:
     - /login                        (primary)
-    - /  (sign-in modal via ?auth=1)
+    - /  (sign-in modal via ?auth=1 — page "/", modal = ORGANISM on it)
   flow candidates:
     Flow "Password login"
       pages: /login → /dashboard

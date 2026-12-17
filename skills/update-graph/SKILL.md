@@ -151,7 +151,7 @@ Gives, per changed file, the scenarios (functional), design nodes and architectu
 
 | Change | Functional | Design | Architecture / schema |
 |---|---|---|---|
-| Entry point added (route, queue handler, MCP tool, UI route/page/dialog) | new subtree for that EP | new journey/flow/page for its scenarios | new component if it is a new service/queue/store |
+| Entry point added (route, queue handler, MCP tool, UI route/page/dialog) | new subtree for that EP | new journey/flow for its scenarios; a new page only for a new route — a new dialog, drawer, side panel, tab or wizard step is a new component (ORGANISM) on the page that opens it, and its steps link to that page | new component if it is a new service/queue/store |
 | Entry point changed (handler, its services, validation, messages, fields) | the scenarios that cite the touched files, plus the EP's scenarios found by `Functional_Graph_Search` on the route/handler | pages/components of those scenarios | the component's description / technology / links |
 | Entry point removed | its scenarios → delete (with `--prune`), else review list | its journeys/pages → delete or review | component → delete or review |
 | Shared code changed (util, model, client) | scenarios citing it **and** whose behaviour the hunk changes (read it; most shared edits change nothing visible) | as functional | as functional |
@@ -216,12 +216,22 @@ actions the functional write creates, so it runs **after** the functional write:
 
 1. `graph_index.py export --ontologies functional --labels Scenario,Step,Action --out <run>/index-after` — the new
    ids are the ones not in the run's index.
+1b. **Registries (compulsory).** Before the first job of a UI repo, bring its component and page registries up to
+   date — `/breeze:generate-component-registry {uiRepo}` then `/breeze:generate-page-registry {uiRepo} --scenarios
+   <this run's UI scenario ids>`, both in **merge** mode (builds them when missing; keeps the ids earlier runs wrote
+   back). Same rules as `generate-design-from-ui` Phase 0d: component registry first, both verified non-empty, never
+   `"none"`; a failure stops the design half (the functional write stays).
 2. Per job, give the agent `SCENARIOS_FILE` (the scenarios after the write, steps and actions with ids and an
    `isNew` flag), `EXISTING_DESIGN` (each existing journey of those scenarios with its flows, pages and components,
-   ids kept) and `DESIGN_CHANGES` (the unit's design rows from `impact.json`). It then: updates only the fields now
+   ids kept), `DESIGN_CHANGES` (the unit's design rows from `impact.json`), `COMPONENT_REGISTRY` and
+   `PAGE_REGISTRY` (the two paths from 1b); new pages and components take their registry names. It then: updates only the fields now
    wrong; links each new step to the Flow / Page that shows it and each new action to the Component that performs
    it (an `update` op with `links` adds them); creates a journey only for a new scenario; reuses components by name
    (a component several jobs create — e.g. one shared dialog — is created once and reused by the others).
+   A Page is a route: a step done in a dialog, drawer, side panel, tab or wizard step links to the page that opens
+   it, and the overlay is a component on that page — never a new Page. An existing Page that is really an overlay
+   is left as it is (no delete or convert in an update run) and named in the report under "Pages that should be
+   components".
 3. Deleting a scenario deletes its UserJourney (server cascade): do not list those journeys as deletes.
 
 Then dry-run, show the design plan (Phase 5) and write it like the other ontologies.

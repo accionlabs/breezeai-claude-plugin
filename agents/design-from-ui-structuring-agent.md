@@ -70,8 +70,8 @@ WRITE:                 <yes | no>            # optional, default yes — no: wri
 SCRIPTS_PATH:          <absolute path to skill scripts directory>
 OUTPUT_DIR:            <absolute directory path for payload files>
 REFERENCES_PATH:       <absolute path to skill references directory>
-COMPONENT_REGISTRY:    <absolute path to existingcomponents.json, or "none">
-PAGE_REGISTRY:         <absolute path to existingpages.json, or "none">
+COMPONENT_REGISTRY:    <absolute path to existingcomponents.json — required>
+PAGE_REGISTRY:         <absolute path to existingpages.json — required>
 APP_SUFFIX:            <e.g. " [Source Web]" or "">
 PLATFORM_ID:           <e.g. "source-web" or "" — registry/output scoping only, never written on nodes>
 PAGE:                  <page number, default 1>
@@ -124,18 +124,16 @@ an `update` with no field to change still needs a `set` (its current `name`). Wr
 
 ## Phase 0: Load Component Registry Cache
 
-If `COMPONENT_REGISTRY` is not `"none"`, read `existingcomponents.json`
-and use it as a **classification cache**. This file may have been
-pre-populated by `/breeze:generate-component-registry` or by prior
-runs of this skill.
+Read `existingcomponents.json` (`COMPONENT_REGISTRY`) and use it as the **classification cache**. Both registries
+are required: the parent skill builds them (`/breeze:generate-component-registry`, then
+`/breeze:generate-page-registry`) before spawning you.
 
 ```
-IF COMPONENT_REGISTRY != "none":
-  Read the file → load as registryCache
-  Log: "Loaded component registry: {N} ATOMs, {M} MOLECULEs, {K} ORGANISMs, {L} TEMPLATEs"
-ELSE:
-  registryCache = empty
-  Log: "No component registry — will classify all components from scratch"
+IF COMPONENT_REGISTRY or PAGE_REGISTRY is missing, "none", unreadable or empty:
+  STOP — return the usual result with every scenario "failed", error "FAIL_NO_REGISTRY · <which> at <path>"
+  (never classify from scratch: parallel agents would name the same component or screen differently)
+Read the file → load as registryCache
+Log: "Loaded component registry: {N} ATOMs, {M} MOLECULEs, {K} ORGANISMs, {L} TEMPLATEs"
 ```
 
 **How the cache is used (Phase 2e and 3b):**
@@ -167,16 +165,24 @@ When you discover a component in the UI code:
 
 ### Page registry (names are fixed)
 
-If `PAGE_REGISTRY` is not `"none"`, read `existingpages.json` too. It lists every screen of the app — routes and the
-overlay screens (dialogs, drawers, panels) that hold their own form, list or detail — with one `name` and one
-`pageType` each. Parallel agents design the same screens, and the backend reuses a Page by name + platform, so:
+Read `existingpages.json` (`PAGE_REGISTRY`) too. It lists every screen of the app — one entry per
+route, with one `name` and one `pageType` each — and, in each entry's `overlays`, the dialogs, drawers and panels
+that page opens. Parallel agents design the same screens, and the backend reuses a Page by name + platform, so:
 
+- **A Page is a route.** Dialogs, modals, drawers, sheets, side panels, tabs, sections and the steps of a wizard on
+  one route are never Pages — even with their own form, list or details. They are components (an overlay with
+  inputs, a list or details is an ORGANISM) on the page that opens them, and the steps done in them go on that page.
 - **A screen in the registry is written with its registry `name` and `pageType`, copied exactly** (never
   "X Page" for registry "X", never another type). Match by `sourceFile` / `routes`, not by your own name for it.
   Use its `citations` as-is.
+- **An overlay in a page's `overlays` is written as an ORGANISM on that page with its registry `name`, copied
+  exactly**, citing its `sourceFile`. An entry with `legacyPage` is an old Page node for the same overlay: do not link
+  steps to that Page. A component-registry entry with `kind` (dialog, drawer, panel, tab, step) goes on the page(s)
+  in its `openedFrom`, never on a page of its own.
 - A screen you need that is **not** in the registry: name it with the registry's naming rules
   (`generate-page-registry` Step 2), create it, and list it under `newPages` in your summary line so the parent
-  adds it to the registry.
+  adds it to the registry. An overlay that is not in the registry: name it the same way, create it as an ORGANISM on
+  its page, and list it under `newOverlays` as `{page, name, kind, sourceFile}`.
 - Do not edit `existingpages.json`; the parent owns it.
 
 ---
@@ -395,30 +401,31 @@ allPages = {
 > A page that appears in multiple branches (e.g., `/register`) is
 > stored once — it's the same page, just reached differently.
 
-### 1e. Discover Modal/Dialog Pages (Per Branch)
+### 1e. Discover Overlays (Per Branch)
 
 Type B greps may reveal modals or dialogs. Some may only appear in
 specific branches (e.g., a "Terms of Service" modal only in Email
 Registration, not Social).
 
-For each modal/dialog/drawer discovered:
+**An overlay is never a Page** — it opens on the page, so it is part of that page. For each modal / dialog / drawer /
+panel discovered:
 1. Identify the component opened (`MatDialog.open(X)`, `showDrawer(<X>)`)
 2. **Determine which branch triggers it** — is the open call inside
    branch-specific code?
 3. Read the component briefly — does it have its own form/state?
-   - **Yes (feature-rich)** → treat as a separate page in THAT branch's flow (with a page registry: the
-     registry entry whose `sourceFile` is that component; `kind` is `dialog` / `drawer` / `panel`)
-   - **No (viewer/confirm)** → treat as components within the parent page
-4. If feature-rich, add to `allPages` and run Type B greps on it
+   - **Yes (feature-rich)** → an ORGANISM on the parent page, in THAT branch's flow (with a page registry: the
+     parent entry's `overlays` item whose `sourceFile` is that component). Steps done in it go on the parent page.
+   - **No (viewer/confirm)** → a MOLECULE or ORGANISM on the parent page
+4. If feature-rich, read it in Phase 2 with its parent page and run Type B greps on it; never add it to `allPages`
 
 ### 1f. Analyze Each Scenario Against Full Page Set
 
 For every action in every scenario, determine:
 - **Which branch does this scenario follow?** Match scenario actions
   to the branch's component tree
-- Which page does each action occur on? (primary, secondary, or modal)
+- Which page does each action occur on? (primary or secondary; an action in a modal occurs on the page that opens it)
 - Does this action trigger navigation to a secondary page?
-- Does this action open a modal/dialog that's a separate page?
+- Does this action happen in an overlay? → it links to that overlay's ORGANISM on the parent page
 
 > **A scenario typically follows ONE branch.** "Login with Email"
 > follows the Email branch; "Login with Google" follows the Social
@@ -485,11 +492,11 @@ Hold this in memory — used in Phase 3.
 
 ## Phase 2: Deep-Read UI Code (ONCE for the Outcome)
 
-Read ALL pages discovered in Phase 1 — primary, secondary (from
-chain-following), and modal/dialog pages. Read each page's files ONCE
+Read ALL pages discovered in Phase 1 — primary and secondary (from
+chain-following) — with the overlays each opens. Read each page's files ONCE
 and hold the extracted component tree in memory for all scenarios.
 
-### 2a. Read ALL Page Files (Primary + Secondary + Modal)
+### 2a. Read ALL Page Files (Primary + Secondary, with their overlays)
 
 For every page in `allPages` from Phase 1:
 
@@ -520,9 +527,11 @@ For every page in `allPages` from Phase 1:
 
 ### 2c. Follow-the-Trigger
 
-For modals, drawers, panels triggered from the page:
-- Viewer (read-only) → capture as components under this page
-- Feature-rich (own forms/CRUD) → separate page in the flow
+For modals, drawers, panels triggered from the page — always components on this page, never pages:
+- Viewer (read-only) or confirmation → MOLECULE (or ORGANISM for a details panel) on this page
+- Feature-rich (own forms/CRUD) → ORGANISM on this page; its inputs and buttons are its ATOMs
+
+Tabs and wizard steps on one route are ORGANISMs on the page too (one per tab or step), not pages.
 
 ### 2d. Skip Leaf Primitives
 
@@ -731,7 +740,7 @@ TYPE B (on-page branching):
   classification: {N} additional flows
 
 THIS SCENARIO'S ACTION ANALYSIS:
-  Action: "{actionName}" → Triggers: {component} → RESULT: {modal/drawer/same page}
+  Action: "{actionName}" → Triggers: {component} → RESULT: {overlay on this page / same page / another route}
 
 PAGE NAV (multi-page detection):
   outbound links: {N}

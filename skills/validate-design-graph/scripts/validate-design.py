@@ -4,11 +4,14 @@ Validate a design graph exported from Breeze MCP.
 
 Usage:
     python3 validate-design.py <design-nodes-json-file> [output-json-file] [--functional <functional-graph-json>]
+        [--page-registry <existingpages.json>] [--component-registry <existingcomponents.json>]
 
 Input:
     design-nodes-json-file: JSON file with all design nodes (UserJourney, Flow, Page, Component).
     output-json-file:       Where to write the report (default: stdout).
     --functional:           Optional functional graph JSON to cross-validate linkage.
+    --page-registry:        Optional existingpages.json: sharpens the overlay-pages check (routes are exempt).
+    --component-registry:   Optional existingcomponents.json: components with a `kind` mark overlay files.
 
 Output: A JSON report with all validation results.
 
@@ -38,6 +41,29 @@ EXPECTED_TEMPLATES = {
     "DETAIL": "DetailPageLayout",
     "DASHBOARD": "DashboardLayout",
 }
+
+# A Page is a route. A Page whose name ends in one of these is an overlay or a part of a screen.
+# Panel, Sheet and Form are left out: "Admin Panel", "Balance Sheet" and "Expense Form" are
+# screens people navigate to.
+PART_OF_SCREEN = re.compile(
+    r"\b(dialog|modal|popup|pop-up|popover|drawer|overlay|tab|section|wizard step|step \d+)\s*$",
+    re.IGNORECASE,
+)
+# The file a Page cites is an overlay when the last word of its name is one of these (EditUserDialog.tsx,
+# edit-user-dialog.component.ts, BillingTab.vue, PaymentStep.tsx, Step2.tsx) or its last two are (UserSidePanel.tsx).
+# Whole words only, so Multimodal.tsx and Stepper.tsx are not. Same exclusions as PART_OF_SCREEN.
+OVERLAY_FILE_WORDS = {"dialog", "modal", "popup", "popover", "drawer", "overlay", "tab", "step"}
+OVERLAY_FILE_PAIRS = {("side", "panel"), ("tab", "panel"), ("pop", "up"), ("wizard", "step")}
+UI_FILE = re.compile(r"\.(tsx|jsx|ts|js|vue|svelte|html)$", re.IGNORECASE)
+OVERLAY_DIR = re.compile(r"(^|/)(dialogs|modals|drawers|sheets|overlays|popups|tabs|steps|wizard)/", re.IGNORECASE)
+# The description says what the Page is: "A dialog that…", "Modal for…", "Pop-up shown when…". Not "Shows the
+# dialog history" or "Lists every modal setting", where the word names something else.
+OVERLAY_DESCRIPTION = re.compile(
+    r"^\s*(an?\s+|the\s+)?(\w+\s+){0,2}?(dialog|modal|pop-?up|popover|drawer|side panel|overlay)"
+    r"\s*(that|which|for|to|where|when|shown|opened|used|with|listing|showing|,|\.|$)",
+    re.IGNORECASE,
+)
+OVERLAY_KINDS = {"dialog", "drawer", "panel", "tab", "step"}
 
 MIN_SUPPORTING_COMPONENTS = {
     "TEMPLATE": 2,
@@ -241,7 +267,153 @@ def parse_nodes_by_label(data):
     return labels
 
 
-def run_checks(nodes_by_label, functional_graph=None):
+def _cited_files(node):
+    """The file paths a node cites (citation `reference` is "<repo>/<path>", `name` the path)."""
+    files = []
+    for c in node.get("citations") or []:
+        if isinstance(c, dict) and (c.get("type") in (None, "code")):
+            for key in ("reference", "name"):
+                if c.get(key):
+                    files.append(str(c[key]).strip().replace("\\", "/"))
+    return files
+
+
+def _is_overlay_file(path):
+    """Whether a cited UI file is a dialog, drawer, side panel, tab or wizard step, by its folder or name."""
+    if not UI_FILE.search(path or ""):
+        return False
+    if OVERLAY_DIR.search(path):
+        return True
+    base = re.sub(r"(\.component)?\.[a-z]+$", "", path.rsplit("/", 1)[-1], flags=re.IGNORECASE)
+    words = [w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", base)]
+    while words and words[-1].isdigit():  # Step2, step-3
+        words.pop()
+    return bool(words) and (words[-1] in OVERLAY_FILE_WORDS or tuple(words[-2:]) in OVERLAY_FILE_PAIRS)
+
+
+def _same_file(a, b):
+    """One path is the other, or ends with it at a folder boundary ("repo/src/x.tsx" vs "src/x.tsx")."""
+    if not a or not b:
+        return False
+    a, b = a.lower().lstrip("./"), b.lower().lstrip("./")
+    longer, shorter = (a, b) if len(a) >= len(b) else (b, a)
+    return longer == shorter or longer.endswith("/" + shorter)
+
+
+def _norm_name(name):
+    """"Schema Viewer", "SchemaViewer" and "Schema Viewer Page" compare equal."""
+    return re.sub(r"[^a-z0-9]", "", re.sub(r"\s*page$", "", (name or "").strip().lower()))
+
+
+def _registry_overlays(page_registry, component_registry):
+    """Overlays the registries know, as (name, sourceFile, parent pages, source) rows."""
+    rows = []
+    for entry in (page_registry or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        kind = (entry.get("kind") or "route").lower()
+        if kind != "route":  # registry made before 3.24.0: the overlay is an entry of its own
+            rows.append((entry.get("name"), entry.get("sourceFile"), entry.get("openedFrom") or [],
+                         f"page registry lists it as a {kind}, not a route"))
+        for ov in entry.get("overlays") or []:
+            for nm in (ov.get("name"), ov.get("legacyPage")):
+                if nm:
+                    rows.append((nm, ov.get("sourceFile"), [entry.get("name")],
+                                 f"page registry lists it as an overlay of '{entry.get('name')}'"))
+    for level in (component_registry or {}).values():
+        if not isinstance(level, dict):
+            continue
+        for nm, comp in level.items():
+            if isinstance(comp, dict) and (comp.get("kind") or "").lower() in OVERLAY_KINDS:
+                rows.append((comp.get("name") or nm, comp.get("sourceFile"), comp.get("openedFrom") or [],
+                             f"component registry has it as a {comp['kind']} component"))
+    return rows
+
+
+def find_overlay_pages(pages, page_registry=None, component_registry=None):
+    """Pages that are really a part of a screen, each with the signals that say so.
+
+    Returns (items, route_exempt): items sorted high → low confidence; route_exempt counts Pages the
+    page registry lists as routes, which are never flagged.
+    """
+    routes = {}
+    for entry in (page_registry or {}).values():
+        if isinstance(entry, dict) and (entry.get("kind") or "route").lower() == "route" and entry.get("name"):
+            routes[_norm_name(entry["name"])] = entry
+    known = _registry_overlays(page_registry, component_registry)
+
+    files_of = {id(p): _cited_files(p) for p in pages}
+    # Pages by cited file's base name, so finding Pages that share a file is not a scan of every pair.
+    by_base = defaultdict(list)
+    for p in pages:
+        for f in set(files_of[id(p)]):
+            by_base[f.lower().rsplit("/", 1)[-1]].append((p, f))
+    items, route_exempt = [], 0
+    for p in pages:
+        name = p.get("name") or ""
+        if _norm_name(name) in routes:
+            route_exempt += 1
+            continue
+        files = files_of[id(p)]
+        signals, parents, strong = [], [], False
+
+        overlay_files = [f for f in files if _is_overlay_file(f)]
+        if overlay_files:
+            signals.append(f"cites an overlay file: {overlay_files[0]}")
+            strong = True
+        for nm, src, opened_from, why in known:
+            if _norm_name(nm) == _norm_name(name) or any(_same_file(src, f) for f in files):
+                signals.append(why)
+                parents += [x for x in opened_from if x]
+                strong = True
+                break
+        # A dialog written inline in a route's file cites that file: the registry says which page is the route.
+        if not strong:
+            for route in routes.values():
+                if any(_same_file(route.get("sourceFile"), f) for f in files):
+                    signals.append(f"cites the file of route page '{route.get('name')}' but is not that route "
+                                   f"(likely a dialog or tab written inside it)")
+                    parents.append(route.get("name"))
+                    strong = True
+                    break
+        if PART_OF_SCREEN.search(name):
+            signals.append(f"name ends in '{PART_OF_SCREEN.search(name).group(1)}'")
+        # Without a registry, two Pages citing one file only hint at it: one may be a dialog inside the other.
+        sharing = sorted({q.get("name") for f in files for q, g in by_base[f.lower().rsplit("/", 1)[-1]]
+                          if q is not p and _same_file(f, g)} - {None})
+        if sharing and not strong:
+            signals.append(f"cites the same file as page(s) {', '.join(sharing[:3])}")
+            parents += [s for s in sharing if not PART_OF_SCREEN.search(s)]
+        description_hit = bool(OVERLAY_DESCRIPTION.search(p.get("description") or ""))
+        if description_hit:
+            signals.append("description calls it a dialog / modal / pop-up / drawer / side panel")
+
+        if not signals:
+            continue
+        if strong or len(signals) >= 2:
+            confidence = "high"
+        elif PART_OF_SCREEN.search(name):
+            confidence = "medium"
+        else:
+            confidence = "low"
+        items.append({
+            "name": name or "N/A",
+            "id": p.get("id"),
+            "pageType": p.get("pageType", ""),
+            "confidence": confidence,
+            "signals": signals,
+            "suggestedParent": sorted(set(parents))[:3] or "the page that opens it (from its code)",
+            "flows": len(p.get("flowIds") or []),
+            "steps": len(p.get("stepIds") or []),
+            "issue": "looks like an overlay or part of a screen — make it a component (ORGANISM) on its "
+                     "parent page and move its steps there",
+        })
+    rank = {"high": 0, "medium": 1, "low": 2}
+    items.sort(key=lambda i: (rank[i["confidence"]], i["name"].lower()))
+    return items, route_exempt
+
+
+def run_checks(nodes_by_label, functional_graph=None, page_registry=None, component_registry=None):
     """Run all validation checks and return structured results."""
     user_journeys = nodes_by_label["UserJourney"]
     flows = nodes_by_label["Flow"]
@@ -699,6 +871,30 @@ def run_checks(nodes_by_label, functional_graph=None):
         "count": len(child_platform_mismatch),
         "note": "A Flow/Page/Component must be on its journey's platform; the admin scenario-link repair realigns it.",
         "items": child_platform_mismatch[:20],
+    }
+
+    # === CHECK 4d: Pages that are parts of a screen ===
+    # A Page is a route. A dialog, drawer, tab, section or wizard step is a component on the page
+    # that opens it; as a Page it splits one screen in two.
+    overlay_pages, route_exempt = find_overlay_pages(pages, page_registry, component_registry)
+    by_confidence = Counter(item["confidence"] for item in overlay_pages)
+
+    report["checks"]["overlay_pages"] = {
+        "severity": "P1",
+        "count": by_confidence["high"] + by_confidence["medium"],
+        "high": by_confidence["high"],
+        "medium": by_confidence["medium"],
+        "low": by_confidence["low"],
+        "routeExempt": route_exempt,
+        "registries": {"page": page_registry is not None, "component": component_registry is not None},
+        "note": (
+            "A Page is a route. Each item is a Page that looks like a dialog, drawer, side panel, tab, section "
+            "or wizard step: make it a component (ORGANISM) on suggestedParent and move its steps there. "
+            "high = its code, a registry or two signals say so; medium = its name only; low = its description "
+            "only (not counted). Pages the page registry lists as routes are never flagged. Existing nodes are "
+            "not changed by this check."
+        ),
+        "items": overlay_pages[:40],
     }
 
     # === CHECK 5: Invalid Enum Values ===
@@ -1382,7 +1578,8 @@ def main():
     if len(sys.argv) < 2:
         print(
             "Usage: python3 validate-design.py <design-json-file> "
-            "[output-json-file] [--functional <functional-graph.json>]",
+            "[output-json-file] [--functional <functional-graph.json>] "
+            "[--page-registry <existingpages.json>] [--component-registry <existingcomponents.json>]",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -1391,11 +1588,15 @@ def main():
     input_file = args[0]
     output_file = None
     functional_file = None
+    registry_files = {}
 
     i = 1
     while i < len(args):
         if args[i] == "--functional" and i + 1 < len(args):
             functional_file = args[i + 1]
+            i += 2
+        elif args[i] in ("--page-registry", "--component-registry") and i + 1 < len(args):
+            registry_files[args[i]] = args[i + 1]
             i += 2
         elif output_file is None and not args[i].startswith("--"):
             output_file = args[i]
@@ -1437,7 +1638,21 @@ def main():
             else:
                 functional_graph = fdata
 
-    report = run_checks(nodes_by_label, functional_graph=functional_graph)
+    registries = {}
+    for flag, path in registry_files.items():
+        if not os.path.exists(path):
+            print(f"Error: {flag} file not found: {path}", file=sys.stderr)
+            sys.exit(1)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                registries[flag] = json.load(f)
+        except json.JSONDecodeError as e:
+            print(f"Error: Failed to parse {flag} file: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    report = run_checks(nodes_by_label, functional_graph=functional_graph,
+                        page_registry=registries.get("--page-registry"),
+                        component_registry=registries.get("--component-registry"))
 
     output = json.dumps(report, indent=2, default=str)
 

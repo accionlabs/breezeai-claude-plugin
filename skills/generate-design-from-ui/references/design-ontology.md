@@ -175,13 +175,27 @@ signals are found in the UI code, create one default Flow.
 
 ### Pages within a Flow
 
-Each screen the user navigates through within a flow → one Page.
+Each screen the user navigates to within a flow → one Page. **A Page is a route** (or, without a router, a view
+that replaces the whole screen).
 
 | Flow complexity | Pages |
 |---|---|
 | Simple (single screen) | 1 Page |
-| Multi-step wizard | 1 Page per step |
+| Wizard on one route | 1 Page (FORM), one ORGANISM per wizard step |
+| Wizard whose steps each have a route | 1 Page per route |
 | Navigation sequence | 1 Page per screen |
+
+**Not Pages — components on the page they open on or sit in:**
+
+| Part of a screen | Component |
+|---|---|
+| Dialog / modal / drawer / sheet / side panel with inputs, a list or details | ORGANISM |
+| Tab content, page section, wizard step on one route | ORGANISM |
+| Confirmation dialog, message banner | MOLECULE |
+| Toast, tooltip, popover, menu | ATOM or MOLECULE |
+| Loading and empty states | not a component |
+
+A step done in one of these goes on the page that opens it; its actions link to that component.
 
 ---
 

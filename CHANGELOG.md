@@ -10,6 +10,42 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.24.0] — 2026-12-17
+
+### Changed
+- Design: a Page is a route. Dialogs, modals, drawers, sheets, side panels, tabs, sections and the steps of a wizard on
+  one route are no longer extracted as Pages; they are components (an overlay with inputs, a list or details is an
+  ORGANISM) on the page that opens them, and the steps done in them go on that page.
+- `generate-page-registry` lists overlays in the `overlays` of the page entry that opens them, not as entries of their
+  own, under the name the component registry gives the overlay's file, so both registries use one name for it. A merge
+  moves overlay entries of older registries into their pages' `overlays`; existing Page nodes for overlays are kept as
+  `legacyPage` and named in the summary for clean-up, never deleted.
+- `generate-component-registry` recognises the parts of a screen in every framework, not only Angular: dialogs,
+  drawers, sheets, side panels, tab contents, page sections and wizard steps on one route are ORGANISMs (tab bars,
+  stepper indicators and confirmations MOLECULEs), recorded with `kind` and `openedFrom` (the page that opens them).
+  Overlays are attached to the page that opens them and scanned with it, no longer listed as pages, and found by file
+  name in React / Vue / Svelte too (`*Dialog.tsx`, `tabs/`, `steps/`, …).
+- `design-from-ui-structuring-agent` makes feature-rich overlays ORGANISMs on the parent page and reports overlays
+  missing from the registry as `newOverlays`.
+- `design-ontology.md`: a wizard on one route is one FORM page with an ORGANISM per step.
+
+- The component and page registries are compulsory and part of design generation: `generate-design-from-ui` builds
+  them itself (new Phase 0d — component registry first, then page registry; built when missing, refreshed in merge
+  mode when the UI changed or the file predates 3.24.0, rebuilt when on the wrong platform) instead of stopping and
+  asking for them. `--no-page-registry` is removed. `update-graph` refreshes both before its design step and passes
+  them to the agent; `onboard-project` P7 no longer runs them as a separate step. `design-from-ui-structuring-agent`
+  refuses to design without them (`FAIL_NO_REGISTRY`) instead of classifying from scratch.
+- `update-graph`, `analyze-design` and `impact-analysis` follow the same rule: a new dialog, drawer, side panel, tab or
+  wizard step is a new component on its page, never a new Page; `update-graph` names existing overlay Pages in its
+  report without changing them.
+
+### Added
+- `validate-design-graph`: `overlay_pages` (P1) flags Pages that are really a dialog, drawer, side panel, tab, section
+  or wizard step, from their cited code file, the page and component registries (new optional `--page-registry` /
+  `--component-registry` flags), their name, a file shared with another Page, and their description. Each finding has a
+  confidence (high / medium / low), its signals and a suggested parent page; Pages the page registry lists as routes
+  are exempt. The skill's fix step converts a confirmed one into an ORGANISM on its parent page.
+
 ## [3.23.0] — 2026-12-16
 
 ### Added

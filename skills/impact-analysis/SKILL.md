@@ -73,7 +73,8 @@ Then run these four calls simultaneously using queries derived from the user's p
    them — the page or flow shared with another scenario is the one search misses:
    `Get_Design_Nodes_By_Label(label="Page" | "Flow", filters={"stepIds": {"$eq": "<step id>"}})` and
    `Get_Design_Nodes_By_Label(label="Component", filters={"actionIds": {"$eq": "<action id>"}})` (array-aware: `$eq`
-   matches an element). A covering page is where the change lands; only propose a new page when none does.
+   matches an element). A covering page is where the change lands; only propose a new page when none does,
+   and only for a new route — a new dialog, drawer, side panel, tab or wizard step is a new component on its page.
    Many projects link only some steps to pages: if the first two or three lookups return 0 rows, stop looking up by id
    and use the `Design_Graph_Search` hits and page names instead — do not repeat the lookup for every step.
 

@@ -360,9 +360,23 @@ Also glob for components in dedicated directories:
 **/drawers/**/*.component.{ts,tsx,jsx,vue,svelte}
 ```
 
-Add each discovered dialog/modal component to `uniquePages` with
-`type: "dialog"` so the scanning agent knows to classify it as
-a Component (ORGANISM or MOLECULE), never a Page.
+Also find file names that say what they are, in every framework (React files are rarely `*.component.*`):
+```
+**/*{Dialog,Modal,Drawer,Sheet,Popup,SidePanel,Tab,TabPanel,Step,WizardStep}.{tsx,jsx,vue,svelte}
+**/{dialogs,modals,drawers,sheets,overlays,tabs,steps,wizard}/**/*.{tsx,jsx,vue,svelte}
+```
+
+**These are never pages and never entries of `uniquePages`.** Attach each to the page that opens or holds it
+(the file that imports it or calls `dialog.open(X)`), in that page's `overlays` list, so it is scanned in the
+same batch as its page and registered with it:
+
+```
+{ route: "/users", file: "src/app/features/users/users.component.ts", type: "page",
+  overlays: [{ file: ".../edit-user-dialog/edit-user-dialog.component.ts", kind: "dialog" }] }
+```
+
+`kind`: `dialog` | `drawer` | `panel` | `tab` | `step`. One opened from several pages is attached to each and
+registered once (its scope widens in Step 2c).
 
 ### 1b. Discover shared component directories
 
@@ -417,7 +431,8 @@ src/pages/Dashboard/
   ├── index.tsx          ← page entry (already found)
   ├── widgets/           ← scan these
   ├── components/        ← scan these
-  ├── sections/          ← scan these
+  ├── sections/          ← scan these (sections of this page, not pages)
+  ├── dialogs/ tabs/ steps/  ← scan these (overlays, tabs, wizard steps of this page)
   └── hooks/             ← note for state analysis
 ```
 
@@ -551,6 +566,7 @@ Framework: {name}
 Batch type: {shared|layout|page|multi-page}
 Page(s): {name(s)}
 Files to read: {list of file paths}
+Overlays, tabs and wizard steps of these pages (components, not pages): {file → kind, route of the page}
 
 For each component you find, return a JSON array:
 
@@ -563,9 +579,33 @@ For each component you find, return a JSON array:
     "supportingComponents": ["ChildA", "ChildB"],
     "scope": "GLOBAL|DOMAIN|PAGE",
     "sourceFile": "src/path/to/file.tsx",
-    "citations": [{"type": "code", "name": "<path>", "reference": "<repo>/<path>"}]
+    "citations": [{"type": "code", "name": "<path>", "reference": "<repo>/<path>"}],
+    "kind": "dialog|drawer|panel|tab|step — only for an overlay, tab or wizard step",
+    "openedFrom": ["<route of each page that opens or holds it> — only with kind"]
   }
 ]
+
+A Page is a route. Everything else you find in these files is a component on its page, even when it has its own
+heading, form, list or details: dialogs, modals, drawers, sheets, side panels, tab contents, page sections and the
+steps of a wizard on one route. Never return one as a page and never name it "...Page".
+
+## Parts of a screen (All Frameworks)
+
+| Found | Type |
+|---|---|
+| Dialog / modal / drawer / sheet / side panel with a form, list, details or state | ORGANISM (`kind` dialog / drawer / panel) |
+| Confirmation dialog (title + message + buttons), dialog shell that only renders children | MOLECULE |
+| Tab bar (the tab buttons) | MOLECULE |
+| A tab's content panel with its own form, list, details or state | ORGANISM (`kind` tab) |
+| Wizard / stepper progress indicator | MOLECULE |
+| A wizard step's content on the same route | ORGANISM (`kind` step) |
+| Page section with its own purpose (e.g. "Billing Details" on a settings page) | ORGANISM |
+| Toast, tooltip, popover, menu | ATOM or MOLECULE |
+
+React / Vue / Svelte patterns: `<Tabs>` / `<TabPanel>` / `<TabsContent>`, `<el-tabs>`, `<v-tabs>`; `<Stepper>` /
+`<Step>`, `<el-steps>`, `<v-stepper>`, a `step` / `activeStep` state switching the rendered form; `<Dialog>` /
+`<Modal>` / `<Drawer>` / `<Sheet>` / `<SidePanel>`. A wizard whose steps are separate routes is several pages — each
+step is scanned with its own route.
 
 ## Classification Rules (React / Vue / Svelte)
 
@@ -632,7 +672,9 @@ Angular Material shortcuts:
 ## Modal / Dialog / Overlay / Drawer / Sheet Discovery
 
 ⛔ Modals and dialogs are COMPONENTS (usually ORGANISM), NEVER Pages.
-They open over an existing route page and are parented to that page.
+They open over an existing route page and are parented to that page: return `kind` and `openedFrom` (the route of
+each page that opens it) with them. The same holds for drawers, sheets, side panels, tabs and wizard steps (see
+"Parts of a screen").
 
 **Discovery rules:**
 1. Grep for `MatDialog.open(`, `MatBottomSheet.open(`,
@@ -704,6 +746,7 @@ ON agent completion for batch "{batchName}":
         - Widen scope if now seen on 2+ pages
           (PAGE → DOMAIN → GLOBAL)
         - Merge supportingComponents (union of both lists)
+        - Merge openedFrom (union of both lists)
         - Skip otherwise (don't overwrite)
      c. IF new:
         - VALIDATE: non-ATOM must have ≥ 2 supportingComponents.
@@ -859,6 +902,7 @@ Component Registry Complete
   Batches:          {N} completed, {M} failed
   Pages scanned:    {N} (+ {M} layout routes, {K} shared dirs/libs)
   Total components: {N}
+  Overlays / tabs / wizard steps: {N} (components with kind + openedFrom)
 
   By type:
     ATOM:     {N}
@@ -895,8 +939,9 @@ Component Registry Complete
 **Next steps:**
 
 - Review validation warnings and fix misclassifications if needed
-- Run `/breeze:generate-design-from-ui` — the registry is pre-populated,
-  so component reuse will be accurate from the first scenario
+- Run `/breeze:generate-page-registry` (it copies overlay names from this registry), or run
+  `/breeze:generate-design-from-ui` directly — it builds or refreshes both registries itself (Phase 0d) and
+  reuses components by registry name from the first scenario
 
 ---
 
@@ -906,7 +951,7 @@ Component Registry Complete
 
 | Situation | Use this skill? |
 |---|---|
-| Before first run of `generate-design-from-ui` | **Yes** — pre-populates registry |
+| Before first run of `generate-design-from-ui` | **Optional** — `generate-design-from-ui` runs this skill itself (Phase 0d); run it alone to review the classification first |
 | Component registry is empty or stale | **Yes** — rebuilds from source |
 | Want to audit component inventory | **Yes** — registry-only mode |
 | Monorepo with multiple frontend apps | **Yes** — detects and scans all apps, cross-app scope widening |

@@ -6,6 +6,7 @@ description: >
   selected subset. Checks orphan nodes, empty hierarchy, duplicate names,
   missing scenarioIds, invalid enums (lowercase modality/pageType/type),
   template compliance, supportingComponents rules, actionIds on pages,
+  Pages that are really dialogs / drawers / tabs / wizard steps,
   and optional cross-validation against the functional graph. Use when:
   "validate design", "check design graph", "audit design graph",
   "design graph health check", "design quality", "validate for persona".
@@ -168,7 +169,15 @@ python3 {SKILL_BASE_DIR}/scripts/validate-design.py design-graph-export.json des
 
 # With functional cross-validation
 python3 {SKILL_BASE_DIR}/scripts/validate-design.py design-graph-export.json design-validation-report.json --functional <functional-graph-file>
+
+# With the registries (sharper overlay-pages check) — add to either command
+  --page-registry <OUTPUT_BASE>/existingpages.json --component-registry <OUTPUT_BASE>/existingcomponents.json
 ```
+
+Pass the registries whenever they exist (the `existingpages[.<platform-id>].json` /
+`existingcomponents[.<platform-id>].json` that `generate-design-from-ui` used, usually `{uiRepo}/design_output`).
+Without them the overlay-pages check still runs on names, cited files and descriptions, but cannot tell an inline
+dialog from its route page, and cannot exempt a real route named "… Section".
 
 The script performs these checks automatically:
 
@@ -190,6 +199,7 @@ The script performs these checks automatically:
 | **Naming — P1** | | |
 | Duplicate names | P1 | Exact same name within a Flow/Page/Component type on one platform (considering modality/pageType). UserJourneys are excluded — two personas may each own a same-named UJ |
 | Near-duplicate names | P1 | Fuzzy name matches — e.g., "LoginForm" vs "SignInForm", "UserListPage" vs "User List Page" (token-set similarity with synonym expansion) |
+| Overlay pages (`overlay_pages`) | P1 | A Page is a route. Flags Pages that are really a dialog, drawer, side panel, tab, section or wizard step, from independent signals: the cited code file is one (`EditUserDialog.tsx`, `edit-user-dialog.component.ts`, a file under `dialogs/` `modals/` `drawers/` `tabs/` `steps/` …); the page registry lists it as an overlay (or `legacyPage`), or it cites a route's file without being that route (a dialog written inside the page file); the component registry has a component with `kind` for its file or name; its name ends in Dialog / Modal / Popup / Drawer / Overlay / Tab / Section / Wizard Step / Step N; it shares a cited file with another Page; its description calls it a dialog / modal / pop-up / drawer / side panel. `confidence`: **high** (code or a registry says so, or two signals), **medium** (name only), **low** (description or shared file only — listed, not counted). Each item carries its `signals` and a `suggestedParent`. Pages the page registry lists as routes are exempt (`routeExempt`). "Panel", "Sheet" and "Form" alone never flag ("Admin Panel", "Balance Sheet", "Expense Form" are screens). Existing nodes are not changed |
 | **Component rules — P1** | | |
 | supportingComponents | P1 | Below minimum count, references to non-existent components, TEMPLATEs referencing non-ORGANISMs |
 | actionIds on Pages | P1 | Pages with actionIds (actions should map to Components only) |
@@ -295,6 +305,17 @@ Present the validation report in this format:
 | Flow | Email Login | Email Sign In | 0.80 | Merge → "Email Login" |
 | Page | UserListPage | User List | 0.75 | Merge → "UserListPage" |
 | Component | SearchInput | SearchField | 0.67 | Merge → "SearchInput" |
+
+**Pages That Should Be Components** (`overlay_pages`) — high and medium first; low in a collapsed list after
+
+| Confidence | Page | pageType | Signals | Suggested parent | Flows / steps |
+|------------|------|----------|---------|------------------|---------------|
+| high | Edit User | FORM | cites an overlay file: `src/app/users/dialogs/edit-user/…` | Users List | 2 / 3 |
+| high | Create Project | FORM | cites the file of route page 'Project List' | Project List | 1 / 2 |
+| medium | Billing Tab | DETAIL | name ends in 'Tab' | (from its code) | 1 / 1 |
+
+Say whether the registries were passed; without them, note that an inline dialog and its route page can only show
+as `low` "shares a file" pairs.
 
 #### Component Rules (P1)
 
@@ -444,6 +465,13 @@ For each fix type:
   or mark as intentionally distinct. For merges, `move` each child of the
   duplicate to the surviving node, then `delete` the duplicate — in the same
   batch, so the merge lands whole or not at all
+- **Pages that should be components (`overlay_pages`):** never automatic — confirm each Page with the user (show its
+  signals; read its cited file when the confidence is medium or low). For a confirmed one, in one batch: `create`
+  (or reuse) an ORGANISM with the overlay's name — the component registry's name for its file when there is one —
+  on the parent page (`suggestedParent`, or the page whose code opens it); link the Page's steps to the parent page
+  (reuse `create` of the parent naming the steps) and its components' actions to the new ORGANISM; `move` the
+  Page's components under the ORGANISM's page; then `delete` the Page. A Page the user says is a real route stays,
+  and is added to the page registry as a route so it is exempt next time
 
 **Component rules (P1):**
 - **Missing descriptions:** Generate meaningful descriptions based on
