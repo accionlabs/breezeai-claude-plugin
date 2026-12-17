@@ -43,6 +43,10 @@ EXPECTED_TEMPLATES = {
 # or "Balance Sheet" can be real pages.
 OVERLAY_PAGE_NAME = re.compile(r"(dialog(?:ue)?|modal|drawer|pop-?up|popover)(\s+(page|screen))?$", re.I)
 
+# Panel/sheet/flyout/tray names are ambiguous ("Admin Panel", "Balance Sheet" can be real pages), so they are NOT
+# auto-flagged as overlay_pages (no false-positive P1); they are surfaced as review candidates for a human to judge.
+REVIEW_OVERLAY_NAME = re.compile(r"(side\s+panel|tab\s+panel|panel|sheet|flyout|tray)(\s+(page|screen))?$", re.I)
+
 MIN_SUPPORTING_COMPONENTS = {
     "TEMPLATE": 2,
     "ORGANISM": 2,
@@ -617,6 +621,30 @@ def run_checks(nodes_by_label, functional_graph=None):
         "count": len(overlay_pages),
         "also_components": sum(1 for p in overlay_pages if p["also_a_component"]),
         "items": overlay_pages[:100],
+    }
+
+    # === CHECK 3d: Panel / sheet Pages — review candidates (NOT auto-P1: these names are ambiguous) ===
+    # overlay_pages catches the unambiguous overlays (dialog/modal/drawer/popup). Panels and sheets can be real
+    # full-screen pages ("Admin Panel", "Balance Sheet"), so instead of a P1 we list them for a human to judge:
+    # a thing that opens over or inside another page is a Component, not a Page.
+    overlay_names = {p["name"] for p in overlay_pages}
+    review_overlay_candidates = [
+        {
+            "name": p.get("name"),
+            "id": p.get("id"),
+            "also_a_component": re.sub(r"\W", "", p.get("name") or "").lower() in component_names,
+        }
+        for p in pages
+        if p.get("name") not in overlay_names
+        and REVIEW_OVERLAY_NAME.search((p.get("name") or "").strip())
+    ]
+    report["checks"]["review_overlay_candidates"] = {
+        "severity": "review",
+        "count": len(review_overlay_candidates),
+        "note": "Pages whose name ends in panel/sheet/flyout/tray. Ambiguous (a real page can end that way), so "
+                "judge each by hand: something that opens over or inside another page is a Component, not a Page. "
+                "Not counted in total_issues.",
+        "items": review_overlay_candidates[:100],
     }
 
     # === CHECK 4: Missing scenarioId on UserJourneys ===

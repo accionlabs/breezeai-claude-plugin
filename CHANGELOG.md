@@ -23,6 +23,10 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 ### Added
 - `validate-design.py`: `overlay_pages` (P1) lists dialogs, drawers and popups stored as Pages. Existing graphs are not
   changed; `/breeze:validate-design-graph` describes the conversion.
+- `validate-design.py`: `review_overlay_candidates` (review, not counted in `total_issues`) lists Pages whose name ends
+  in panel/sheet/flyout/tray. These are ambiguous (a real page can end that way, e.g. "Admin Panel"), so they are
+  surfaced for a hand decision instead of being silently skipped — the BreezeAI webui's "Semantic Model Panel" and
+  "Document Review Panel" are the kind this catches (the 2 panels behind "61 of 79" that the name regex alone misses).
 
 ## [3.23.0] — 2026-12-16
 

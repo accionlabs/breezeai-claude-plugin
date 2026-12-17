@@ -190,7 +190,8 @@ The script performs these checks automatically:
 | **Naming — P1** | | |
 | Duplicate names | P1 | Exact same name within a Flow/Page/Component type on one platform (considering modality/pageType). UserJourneys are excluded — two personas may each own a same-named UJ |
 | Near-duplicate names | P1 | Fuzzy name matches — e.g., "LoginForm" vs "SignInForm", "UserListPage" vs "User List Page" (token-set similarity with synonym expansion) |
-| Dialogs as pages (`overlay_pages`) | P1 | A Page whose name ends in dialog, modal, drawer, popup or popover. A Page has its own route; these are Components of the page that opens them. Panels and sheets are not detected by name: check them by hand |
+| Dialogs as pages (`overlay_pages`) | P1 | A Page whose name ends in dialog, modal, drawer, popup or popover. A Page has its own route; these are Components of the page that opens them |
+| Panel/sheet pages (`review_overlay_candidates`) | review | A Page whose name ends in panel, sheet, flyout or tray. Ambiguous (a real page can end that way, e.g. "Admin Panel"), so not auto-P1 and not in `total_issues` — listed for a hand decision: a thing that opens over or inside another page is a Component |
 | **Component rules — P1** | | |
 | supportingComponents | P1 | Below minimum count, references to non-existent components, TEMPLATEs referencing non-ORGANISMs |
 | actionIds on Pages | P1 | Pages with actionIds (actions should map to Components only) |
