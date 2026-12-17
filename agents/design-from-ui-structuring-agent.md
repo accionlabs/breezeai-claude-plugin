@@ -172,6 +172,7 @@ that page opens. Parallel agents design the same screens, and the backend reuses
 - **A Page is a route.** Dialogs, modals, drawers, sheets, side panels, tabs, sections and the steps of a wizard on
   one route are never Pages — even with their own form, list or details. They are components (an overlay with
   inputs, a list or details is an ORGANISM) on the page that opens them, and the steps done in them go on that page.
+  A popup that opens as a window of its own (`window.open`, its own URL) is a page.
 - **A screen in the registry is written with its registry `name` and `pageType`, copied exactly** (never
   "X Page" for registry "X", never another type). Match by `sourceFile` / `routes`, not by your own name for it.
   Use its `citations` as-is.

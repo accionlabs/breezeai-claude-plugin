@@ -32,7 +32,7 @@ def flagged(pages, page_registry=None, component_registry=None):
 
 @pytest.mark.parametrize("path", [
     "src/EditUserDialog.tsx", "src/app/users/edit-user-dialog.component.ts", "src/edit_user_modal.jsx",
-    "src/SharePopUp.tsx", "src/UserSidePanel.tsx", "src/ShareTabPanel.tsx", "src/billing-tab.component.ts",
+    "src/UserSidePanel.tsx", "src/ShareTabPanel.tsx", "src/billing-tab.component.ts",
     "src/PaymentStep.vue", "src/Step2.tsx", "src/step-3.component.html", "src/OnboardingWizardStep.tsx",
     "src/HTMLDialog.tsx", "src/app/tabs/general.tsx", "src/features/modals/Share.tsx",
 ])
@@ -43,14 +43,14 @@ def test_overlay_files(path):
 @pytest.mark.parametrize("path", [
     "src/Table.tsx", "src/Stepper.tsx", "src/Tabular.tsx", "src/Multimodal.tsx", "src/pages/Settings.tsx",
     "src/Catalog.tsx", "src/BalanceSheet.tsx", "src/AdminPanel.tsx", "src/Desktop.tsx", "src/Prefab.tsx",
-    "docs/dialogs.md", "",
+    "docs/dialogs.md", "", "src/SharePopUp.tsx", "src/ProductPopup.php.tsx", "src/popups/Pick.tsx",
 ])
 def test_screen_files(path):
     assert not vd._is_overlay_file(path)
 
 
 @pytest.mark.parametrize("text,hit", [
-    ("A dialog that edits users.", True), ("Modal for sharing.", True), ("Pop-up shown when saving.", True),
+    ("A dialog that edits users.", True), ("Modal for sharing.", True), ("Drawer shown when saving.", True), ("Pop-up shown when saving.", False),
     ("Side panel showing the schema.", True), ("A small confirmation dialog.", True), ("Dialog", True),
     ("Shows the dialog history log.", False), ("Lists every modal setting in a table", False),
     ("Dashboard with overlay charts", False), ("The settings screen.", False),
@@ -59,7 +59,8 @@ def test_overlay_descriptions(text, hit):
     assert bool(vd.OVERLAY_DESCRIPTION.search(text)) is hit
 
 
-@pytest.mark.parametrize("name", ["Admin Panel", "Balance Sheet", "Expense Form", "Project Detail", "Dialog Settings"])
+@pytest.mark.parametrize("name", ["Admin Panel", "Balance Sheet", "Expense Form", "Project Detail", "Dialog Settings", "Product Selection Popup",
+                                  "Share Pop-up"])
 def test_screens_people_navigate_to_are_not_flagged(name):
     assert flagged([page(name)]) == {}
 

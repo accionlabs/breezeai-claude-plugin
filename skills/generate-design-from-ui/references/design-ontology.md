@@ -195,7 +195,8 @@ that replaces the whole screen).
 | Toast, tooltip, popover, menu | ATOM or MOLECULE |
 | Loading and empty states | not a component |
 
-A step done in one of these goes on the page that opens it; its actions link to that component.
+A step done in one of these goes on the page that opens it; its actions link to that component. A popup that opens
+as a window of its own (`window.open`, its own URL) is a Page, not a component.
 
 ---
 

@@ -144,7 +144,9 @@ routes and layout-only routes (they render only an outlet).
 
 **A Page is a route: a screen the user navigates to.** A dialog, drawer, sheet or side panel is never a Page, even
 when it holds its own form, list or details: it is an ORGANISM on the page that opens it, and the steps done in it
-belong to that page. So are tabs, sections and the steps of a wizard on one route.
+belong to that page. So are tabs, sections and the steps of a wizard on one route. A **popup window** — one that
+opens as a window of its own (`window.open`, its own URL such as `index.php?module=X&action=Popup`) — is a page:
+list it as an entry (`"kind": "route"`), not as an overlay.
 
 Overlays are still listed here — on the page that opens them — so every design agent names the same overlay the
 same way (parallel agents once named one dialog two ways):

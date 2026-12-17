@@ -43,23 +43,23 @@ EXPECTED_TEMPLATES = {
 }
 
 # A Page is a route. A Page whose name ends in one of these is an overlay or a part of a screen.
-# Panel, Sheet and Form are left out: "Admin Panel", "Balance Sheet" and "Expense Form" are
-# screens people navigate to.
+# Panel, Sheet, Form and Popup are left out: "Admin Panel", "Balance Sheet" and "Expense Form" are
+# screens people navigate to, and a popup opens as a window of its own (a page).
 PART_OF_SCREEN = re.compile(
-    r"\b(dialog|modal|popup|pop-up|popover|drawer|overlay|tab|section|wizard step|step \d+)\s*$",
+    r"\b(dialog|modal|popover|drawer|overlay|tab|section|wizard step|step \d+)\s*$",
     re.IGNORECASE,
 )
 # The file a Page cites is an overlay when the last word of its name is one of these (EditUserDialog.tsx,
 # edit-user-dialog.component.ts, BillingTab.vue, PaymentStep.tsx, Step2.tsx) or its last two are (UserSidePanel.tsx).
 # Whole words only, so Multimodal.tsx and Stepper.tsx are not. Same exclusions as PART_OF_SCREEN.
-OVERLAY_FILE_WORDS = {"dialog", "modal", "popup", "popover", "drawer", "overlay", "tab", "step"}
-OVERLAY_FILE_PAIRS = {("side", "panel"), ("tab", "panel"), ("pop", "up"), ("wizard", "step")}
+OVERLAY_FILE_WORDS = {"dialog", "modal", "popover", "drawer", "overlay", "tab", "step"}
+OVERLAY_FILE_PAIRS = {("side", "panel"), ("tab", "panel"), ("wizard", "step")}
 UI_FILE = re.compile(r"\.(tsx|jsx|ts|js|vue|svelte|html)$", re.IGNORECASE)
-OVERLAY_DIR = re.compile(r"(^|/)(dialogs|modals|drawers|sheets|overlays|popups|tabs|steps|wizard)/", re.IGNORECASE)
-# The description says what the Page is: "A dialog that…", "Modal for…", "Pop-up shown when…". Not "Shows the
+OVERLAY_DIR = re.compile(r"(^|/)(dialogs|modals|drawers|sheets|overlays|tabs|steps|wizard)/", re.IGNORECASE)
+# The description says what the Page is: "A dialog that…", "Modal for…", "Drawer shown when…". Not "Shows the
 # dialog history" or "Lists every modal setting", where the word names something else.
 OVERLAY_DESCRIPTION = re.compile(
-    r"^\s*(an?\s+|the\s+)?(\w+\s+){0,2}?(dialog|modal|pop-?up|popover|drawer|side panel|overlay)"
+    r"^\s*(an?\s+|the\s+)?(\w+\s+){0,2}?(dialog|modal|popover|drawer|side panel|overlay)"
     r"\s*(that|which|for|to|where|when|shown|opened|used|with|listing|showing|,|\.|$)",
     re.IGNORECASE,
 )
@@ -386,7 +386,7 @@ def find_overlay_pages(pages, page_registry=None, component_registry=None):
             parents += [s for s in sharing if not PART_OF_SCREEN.search(s)]
         description_hit = bool(OVERLAY_DESCRIPTION.search(p.get("description") or ""))
         if description_hit:
-            signals.append("description calls it a dialog / modal / pop-up / drawer / side panel")
+            signals.append("description calls it a dialog / modal / drawer / side panel")
 
         if not signals:
             continue

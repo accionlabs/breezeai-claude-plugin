@@ -13,8 +13,8 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 ## [3.24.0] — 2026-12-17
 
 ### Changed
-- Design: a Page is a route. Dialogs, modals, drawers, sheets, side panels, tabs, sections and the steps of a wizard on
-  one route are no longer extracted as Pages; they are components (an overlay with inputs, a list or details is an
+- Design: a Page is a route (a popup that opens as a window of its own counts as one). Dialogs, modals, drawers,
+  sheets, side panels, tabs, sections and the steps of a wizard on one route are no longer extracted as Pages; they are components (an overlay with inputs, a list or details is an
   ORGANISM) on the page that opens them, and the steps done in them go on that page.
 - `generate-page-registry` lists overlays in the `overlays` of the page entry that opens them, not as entries of their
   own, under the name the component registry gives the overlay's file, so both registries use one name for it. A merge

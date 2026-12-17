@@ -362,7 +362,7 @@ Also glob for components in dedicated directories:
 
 Also find file names that say what they are, in every framework (React files are rarely `*.component.*`):
 ```
-**/*{Dialog,Modal,Drawer,Sheet,Popup,SidePanel,Tab,TabPanel,Step,WizardStep}.{tsx,jsx,vue,svelte}
+**/*{Dialog,Modal,Drawer,Sheet,SidePanel,Tab,TabPanel,Step,WizardStep}.{tsx,jsx,vue,svelte}
 **/{dialogs,modals,drawers,sheets,overlays,tabs,steps,wizard}/**/*.{tsx,jsx,vue,svelte}
 ```
 
@@ -587,7 +587,9 @@ For each component you find, return a JSON array:
 
 A Page is a route. Everything else you find in these files is a component on its page, even when it has its own
 heading, form, list or details: dialogs, modals, drawers, sheets, side panels, tab contents, page sections and the
-steps of a wizard on one route. Never return one as a page and never name it "...Page".
+steps of a wizard on one route. Never return one as a page and never name it "...Page". The exception is a popup
+that opens as a window of its own (`window.open`, its own URL such as `index.php?action=Popup`): that is a page —
+scan it as one, not as a component.
 
 ## Parts of a screen (All Frameworks)
 
