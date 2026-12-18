@@ -183,8 +183,10 @@ that page opens. Parallel agents design the same screens, and the backend reuses
   in its `openedFrom`, never on a page of its own.
 - A screen you need that is **not** in the registry: name it with the registry's naming rules
   (`generate-page-registry` Step 2), create it, and list it under `newPages` (with its `routes`) in your summary
-  line so the parent adds it to the registry. Its `routes` are every router path that renders its file, absolute
-  (child paths joined to their parents' paths), dynamic segments as the router writes them (`/orders/:id`). Never
+  line so the parent adds it to the registry. Its `routes` are the router paths that show this screen, absolute
+  (child paths joined to their parents' paths), dynamic segments as the router writes them (`/orders/:id`). When one
+  generic file renders several screens (`/users` and `/orders` both → `EntityList`), each screen gets only its own
+  paths, never the file's full list. Never
   invent a route; leave `routes` out when you cannot find it. An overlay that is not in the registry: name it the same way, create it as an ORGANISM on
   its page, and list it under `newOverlays` as `{page, name, kind, sourceFile}`.
 - Do not edit `existingpages.json`; the parent owns it.
