@@ -10,7 +10,7 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
-## [3.25.0] — 2026-12-17
+## [3.27.0] — 2026-12-18
 
 ### Added
 - Design Page nodes carry `routes`: the page's URL path pattern(s) as the router writes them, absolute (`/orders/:id`).
@@ -33,6 +33,16 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
   Figma get `routes` only when the source states them.
 - `php_design.py` writes absolute routes (`/index.php?module=X&action=Y`) to the Page payload and the page registry.
 - `design-ontology.md`, `blocking-gates.md` and `validate-design-graph` document the optional `routes` field.
+
+## [3.26.0] — 2026-12-17
+
+### Added
+- `/breeze:rebuild-platform`: rebuilds an application (frontend, backend or both) from a Breeze project, page by page.
+  For every design page it joins the steps, actions and API contracts of all personas who reach it. The UI runs on mock
+  data without a backend; the backend implements the same contracts on the Data Lake schema.
+- `skills/rebuild-platform/scripts/build_spec.py` (standard library only): `ingest` checks bulk graph dumps and sizes
+  the pages, `emit` writes the page spec, contracts, mock owners and one action-level digest per domain, and `coverage`
+  lists contracts that the UI does not bind or the mocks do not handle.
 
 ## [3.24.0] — 2026-12-17
 
