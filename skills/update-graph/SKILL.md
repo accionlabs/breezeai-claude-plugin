@@ -157,7 +157,7 @@ Gives, per changed file, the scenarios (functional), design nodes and architectu
 | Entry point changed (handler, its services, validation, messages, fields) | the scenarios that cite the touched files, plus the EP's scenarios found by `Functional_Graph_Search` on the route/handler | pages/components of those scenarios | the component's description / technology / links |
 | Entry point removed | its scenarios → delete (with `--prune`), else review list | its journeys/pages → delete or review | component → delete or review |
 | Shared code changed (util, model, client) | scenarios citing it **and** whose behaviour the hunk changes (read it; most shared edits change nothing visible) | as functional | as functional |
-| Route path changed / added / removed in a router file (same screen) | — | a mechanical `update` of the Page's `routes` (its full new list); find the Page by its old route in the index (`Page.routes`, `impact --grep`), or — for an added route or a Page with no `routes` yet — by the registry entry's `id` / `sourceFile` | — |
+| Route path changed / added / removed in a router file (same screen) | — | a mechanical `update` of the Page's `routes` (its full new list; its last route removed → `"routes": null`, never `[]`); find the Page by its old route in the index (`Page.routes`, `impact --grep`), or — for an added route or a Page with no `routes` yet — by the registry entry's `id` / `sourceFile` | — |
 | Config / env var / constant renamed or removed | the nodes whose text names it (`--grep`): a targeted text edit of those fields only, ancestors as `_context`; no agent re-run | — | the component's configuration text |
 | Bug fix that makes code do what it already claimed (no new route, field, rule, message or side effect) | skip — say why in the report | skip | skip |
 | Schema change (migration, ORM entity, DDL, mapping) | only if behaviour changes | — | `schema`: the DataLake's tables / columns / indexes / FKs |
@@ -238,7 +238,9 @@ actions the functional write creates, so it runs **after** the functional write:
 3. Deleting a scenario deletes its UserJourney (server cascade): do not list those journeys as deletes.
 4. A router-only path change (the screen itself unchanged) needs no agent: a mechanical `update` with
    `set: {"routes": [<full new list>]}` on the Page found by its old route in the index, or by the registry entry's
-   `id` / `sourceFile` when the Page has no matching route yet (`set` replaces the list).
+   `id` / `sourceFile` when the Page has no matching route yet (`set` replaces the list). When the new list is
+   empty (its last route removed), send `set: {"routes": null}` in a ready `ops` file: the backend ignores an
+   empty list and keeps the stale routes, so never send `[]`.
 
 Then dry-run, show the design plan (Phase 5) and write it like the other ontologies.
 
@@ -292,7 +294,8 @@ RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops        <unit>
     --payload functional:<file> --payload design:<file> --payload ops:<file> ...   # in write order
   ```
 
-  It reports deleted nodes still present, updated fields that differ from the last value sent, and new steps /
+  It reports deleted nodes still present, updated fields that differ from the last value sent (a list as the
+  backend stores it; a `routes` sent as `null` still present), and new steps /
   actions of designed scenarios that no Flow / Page / Component links. Fix what it lists (re-send the unit, or an
   `update` op with the missing `links`) before moving `ontologyCommitId`. For a handful of scenarios,
   `Get_all_steps_actions_for_a_scenario_id` is enough.

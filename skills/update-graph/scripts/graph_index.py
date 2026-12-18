@@ -35,7 +35,8 @@ ontology-commit
          must be on the repo's branch (the tip or an ancestor of it). Prints {status, ontologyCommitId}.
 verify   After Phase 6: compares the run's index (--before) with an export taken after the writes (--after) against
          the payloads that were written (--payload functional:<f> | design:<f> | ops:<f>, repeatable, in write order). Reports
-         deleted nodes still present, updated text fields that differ from what was sent, and every NEW step /
+         deleted nodes still present, updated text fields that differ from what was sent (a list field compared as the
+         backend cleans it; one sent as null must be gone after the write), and every NEW step /
          action of a scenario that has a design journey but is linked by no Flow / Page (step) or Component
          (action): a design write that dropped its links. Prints JSON; exit 1 when anything is reported.
 subtree  Prints the existing functional subtree of the given scenarios as a payload
@@ -45,6 +46,7 @@ subtree  Prints the existing functional subtree of the given scenarios as a payl
 Auth and API base as sync_nodes.py (env BREEZE_API_KEY / .breeze.json; --api-base or config).
 """
 import argparse
+import ast
 import collections
 import json
 import os
@@ -210,16 +212,69 @@ def ontology_commit(a):
     sys.exit(0 if st == 200 else 1)
 
 
+def parse_list(s):
+    """A list stored as its JSON or Python-repr string ("['/a', \"/it's\"]"), or None when it is not one."""
+    for load in (json.loads, ast.literal_eval):
+        try:
+            v = load(s)
+        except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+            continue
+        if isinstance(v, (list, tuple)):
+            return list(v)
+    return None
+
+
 def as_list(v):
-    """stepIds / actionIds / pageIds come back as a list or as its Python-repr string."""
+    """stepIds / actionIds / pageIds come back as a list or as its JSON / Python-repr string."""
     if isinstance(v, list):
         return v
     if isinstance(v, str) and v.startswith("["):
-        try:
-            return json.loads(v.replace("'", '"'))
-        except ValueError:
-            return []
+        return parse_list(v) or []
     return []
+
+
+def field_list(v):
+    """A list field's stored value as a list: a list, a list string, a bare string (one entry) or nothing."""
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return v
+    if isinstance(v, str) and v.startswith("["):
+        parsed = parse_list(v)
+        if parsed is not None:
+            return parsed
+    return [v]
+
+
+def text_of(v):
+    """Searchable text of a field that may be a list, a list string, a plain string or any other value."""
+    if v is None:
+        return ""
+    if isinstance(v, str) and v.startswith("["):
+        parsed = parse_list(v)
+        return " ".join(map(str, parsed)) if parsed is not None else v
+    if isinstance(v, (list, tuple)):
+        return " ".join(map(str, v))
+    return str(v)
+
+
+ROUTE_MAX_LEN, ROUTE_MAX_COUNT = 300, 20   # the backend's caps on Page.routes (BREEZEAI-1848)
+LIST_FIELDS = {"routes"}                     # list fields an update may clear with null
+
+
+def clean_list(k, v):
+    """The list the backend stores for `set: {k: v}`. routes: a string is one route; non-strings and blanks dropped,
+    trimmed, entries over 300 chars dropped, deduped, first 20 kept. Other list fields: trimmed, blanks dropped."""
+    if k != "routes":
+        return [s for s in dict.fromkeys(str(x).strip() for x in v) if s]
+    out = []
+    for x in [v] if isinstance(v, str) else v:
+        if not isinstance(x, str):
+            continue
+        x = x.strip()
+        if x and len(x) <= ROUTE_MAX_LEN and x not in out:
+            out.append(x)
+    return out[:ROUTE_MAX_COUNT]
 
 
 def verify(a):
@@ -246,18 +301,23 @@ def verify(a):
             report["deletesStillPresent"].append({"label": op["label"], "id": op["ref"]})
         if op["op"] == "update":
             for k, v in (op.get("set") or {}).items():
-                if isinstance(v, (str, list)):
-                    last[(op["label"], op["ref"], k)] = v
+                key = (op["label"], op["ref"], k)
+                if isinstance(v, list) or (k == "routes" and isinstance(v, str)):
+                    v = clean_list(k, v)
+                    if v:                 # the backend ignores an empty list: the stored value is kept
+                        last[key] = v
+                elif isinstance(v, str) or (v is None and k in LIST_FIELDS):
+                    last[key] = v         # null clears a list field
     for (label, ref, k), v in last.items():
         n = now.get(ref)
-        if n is None or k not in n:
+        if n is None:
             continue
-        if isinstance(v, list):   # a list field (Page.routes): `set` replaces it; order does not matter
-            # The backend stores a cleaned list (trimmed, deduped, blanks dropped) and ignores an empty one.
-            sent = sorted({str(x).strip() for x in v if str(x).strip()})
-            if not sent:
-                continue
-            differs = sorted({str(x).strip() for x in as_list(n[k])}) != sent
+        if v is None:             # cleared: absent, null or empty after the write
+            differs = bool(clean_list(k, field_list(n.get(k))))
+        elif isinstance(v, list):  # `set` replaces the list; order and duplicates do not matter
+            differs = k not in n or sorted(set(clean_list(k, field_list(n[k])))) != sorted(set(v))
+        elif k not in n:
+            continue
         else:
             differs = n[k] != v
         if differs:
@@ -326,9 +386,16 @@ def impact(a):
     grep_hits = collections.defaultdict(set)
     if a.grep:
         import re
+        terms = []
+        for g in a.grep:   # a term that is not a valid pattern (a route like "/a/(b") alone matches literally
+            try:
+                re.compile(g)
+                terms.append(g)
+            except re.error:
+                terms.append(re.escape(g))
         try:
-            pat = re.compile("|".join(a.grep))
-        except re.error:   # a route like /:id(\d+) is not a valid pattern: match every term literally
+            pat = re.compile("|".join(terms))
+        except re.error:   # terms valid alone but not together (e.g. a global flag mid-pattern)
             pat = re.compile("|".join(map(re.escape, a.grep)))
         for label in ("Scenario", "Step", "Action", "Api"):
             for n in nodes.get(label, []):
@@ -342,9 +409,7 @@ def impact(a):
                         grep_hits[sid].add(f"{label}:{n['id']}")
         # Pages have no scenario: a hit (a route the diff changed) goes to otherNodes.
         for n in nodes.get("Page", []):
-            routes = n.get("routes") or ""
-            routes = " ".join(map(str, as_list(routes))) if isinstance(routes, list) or routes.startswith("[") else routes
-            text = " ".join([routes, str(n.get("description") or ""), str(n.get("name") or "")])
+            text = " ".join([text_of(n.get("routes")), str(n.get("description") or ""), str(n.get("name") or "")])
             # Routes hold regex characters ("/index.php?module=X", "/:id(\d+)"): a term also matches literally.
             m = pat.search(text)
             hit = m.group(0) if m else next((g for g in a.grep if g in text), None)

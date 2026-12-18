@@ -18,12 +18,17 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
   pages (reported in `newPages`); never invented, left out when unknown. In update mode it sends `routes` only when it
   knows the full list and it differs (an update replaces the list).
 - `update-graph`: a changed / added / removed route path is a mechanical `update` of the Page's `routes`, the Page
-  found by its old route. `graph_index.py impact --grep` also searches Pages (routes, description, name); `verify`
-  checks list fields of an update too (order-insensitive).
+  found by its old route; a Page's last route removed is sent as `"routes": null` in an ops file (the backend ignores
+  `[]`). `graph_index.py impact --grep` also searches Pages (routes, description, name, any stored form; a term that
+  is not a valid regex matches literally, the others stay regexes); `verify` checks list fields of an update too:
+  compared as the backend cleans them (order, duplicates, blanks, `routes` caps of 20 entries / 300 chars), a list
+  missing after the write or a `routes` sent as `null` still present is reported.
 
 ### Changed
 - `generate-page-registry`: routes are absolute (child routes joined to their parents' paths) and are written onto
   the design Page; a merge refreshes a kept entry's `routes` and `sourceFile` from the router, keeping id, name, type.
+  Kept entries match by `sourceFile` plus an overlapping route (file alone only when one entry uses it); entries that
+  render one generic file each keep only their own routes.
 - `analyze-design` matches Pages by each entry of `routes` (exact string) instead of `routePath`; new pages from Jira /
   Figma get `routes` only when the source states them.
 - `php_design.py` writes absolute routes (`/index.php?module=X&action=Y`) to the Page payload and the page registry.

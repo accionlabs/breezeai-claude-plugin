@@ -123,9 +123,13 @@ Choose 1 or 2:
 Default: 1 (merge). Never drop an entry whose `id` is a real node ID
 without asking. A kept entry keeps its `id`, `name` and `pageType`; its
 `routes` and `sourceFile` are refreshed from the current router. Match a
-kept entry to the current router by `sourceFile`, then by any of its
-`routes`, then by `name` — so a screen whose file moved or whose path
-changed keeps its entry instead of getting a duplicate.
+kept entry to the current router by `sourceFile` **and** an overlapping
+route first; by `sourceFile` alone only when exactly one kept entry uses
+that file; then by any of its `routes`; then by `name` — so a screen whose
+file moved or whose path changed keeps its entry instead of getting a
+duplicate. Several entries can render one generic file (`/users` and
+`/orders` both → `EntityList`): each keeps only the router paths mapped to
+it, never the union of that file's routes.
 
 ---
 
