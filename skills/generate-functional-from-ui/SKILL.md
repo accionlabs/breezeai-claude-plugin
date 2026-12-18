@@ -28,7 +28,7 @@ argument-hint: "[repo-path]"
 
 This skill is project-bound — it needs a `projectUuid`. Resolve it per `CLAUDE.md` at the plugin root: a `--project <name|uuid>` flag, a bare UUID, or a natural-language project hint in the prompt → otherwise the `projectUuid` in `.breeze.json`. A per-invocation override applies to that invocation only and must NOT mutate `.breeze.json`. If no project resolves, list accessible projects via `Call_List_Project_` and ask the user to pick (or run `/breeze:project setup`). Announce the active project on the first response line: `Project: <name> (<uuid>)`. Auth handling on Breeze MCP 401s is also covered in `CLAUDE.md` (point the user at `/breeze:project auth`).
 
-> **API key:** this skill additionally needs a Breeze `apiKey` for its non-MCP REST upsert path. Collect it on-demand as described below — MCP calls themselves do not use it.
+> **API key:** this skill additionally needs a Breeze `apiKey` for its non-MCP REST write path (sync-nodes). Collect it on-demand as described below — MCP calls themselves do not use it.
 
 ## What this skill does
 
@@ -55,7 +55,7 @@ structurally in `action.apis[]`.
 - **Installed agent** — `agents/spa-flow-structuring-agent.md` (plugin root). Invokable as `subagent_type: "breeze:spa-flow-structuring-agent"`. The agent's full methodology — phases, rules, schema, self-check, self-validate, write-to-disk, upsert — lives in its system prompt.
 - `references/spa-flow-structuring-agent.prompt.md` — short **per-call input renderer** with `{{...}}` placeholders. The parent substitutes and passes the rendered text as the `prompt` argument.
 - `references/rules.md` — functional graph semantics (also embedded in the agent's system prompt)
-- Schema + word lists live in the **single source of truth** `../shared/functional/{upsert.schema.json, verbs.json}` (ADR 0001) — JSON-schema for the `/functional-graph/v2/upsert` payload; reference only, the agent self-validates.
+- Schema + word lists live in the **single source of truth** `../shared/functional/{upsert.schema.json, verbs.json}` (ADR 0001) — JSON-schema for the functional upsert payload (what the agent builds and sync-nodes consumes); reference only, the agent self-validates.
 - `validators/validate.py` — a thin **shim** that delegates to `../shared/functional/validate.py` (the one validator engine), injecting `--kind human` (the UI pass writes only human personas). Standalone debugging helper (subcommands `schema | rule-a | forbidden | citations | coverage | api-urls`). **Not invoked by the skill — the agent self-validates in Phase 6.** Useful for manual inspection of `ui_ep{NN}_{persona}_*.json` files.
 - `validators/requirements.txt` — Python dependency: `jsonschema`
 
@@ -200,7 +200,7 @@ Do not overwrite an existing `entrypoints.json`.
 4. Present the detected personas to the user with source locations
 5. Wait for user confirmation
 6. Record confirmed set in `entrypoints.json` under `personas[]`
-7. Personas are created in the graph as part of the first EP upsert payload (the upsert endpoint creates personas by name if they don't exist yet — idempotent merge). The `entrypoints.json` carries persona data across sessions.
+7. Personas are created in the graph as part of the first EP upsert payload (sync-nodes creates personas by name if they don't exist yet — idempotent reuse-by-name). The `entrypoints.json` carries persona data across sessions.
 
 > **Rules:** see [rules.md](references/rules.md) → "Persona rules (UI pass specific)". This is a **closed set** — do not proceed until the user confirms.
 

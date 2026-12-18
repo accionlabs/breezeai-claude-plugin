@@ -188,7 +188,7 @@ gate or a missing input). The log gets one line per transition:
 Record results in the plan; stop only on hard failures.
 
 - **Project context:** `Call_Get_Project_Details_` (per `CLAUDE.md` Step 4).
-- **API key** present (`BREEZE_API_KEY` or `.breeze.json`) — needed by onboarding and REST upserts.
+- **API key** present (`BREEZE_API_KEY` or `.breeze.json`) — needed by onboarding and sync-nodes writes.
 - **Sub-agent graph access:** the generation sub-agents call Breeze MCP tools by the plugin server name
   (`mcp__plugin_breeze_breeze-mcp__*`). If that server is not connected (e.g. Breeze is configured under
   another name), the sub-agents silently run without graph tools: no live dedup, no code-graph lookups,

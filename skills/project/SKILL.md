@@ -344,7 +344,7 @@ designs).
   hit 401.
 - **No API key is collected here.** MCP access uses Keycloak OAuth. Skills that
   hit the non-MCP REST/CLI surface (`/breeze:onboard-repository` automatic mode,
-  the v2 REST upsert path) prompt for the key on-demand. See `CLAUDE.md`.
+  the sync-nodes write path) prompt for the key on-demand. See `CLAUDE.md`.
 - **This skill never probes individual graphs beyond the lightweight ontology
   readiness check in setup.** For graph exploration, use `/breeze:search`.
 - **Per-invocation `--project` overrides on analysis skills are outside this
