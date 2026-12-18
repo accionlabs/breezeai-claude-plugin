@@ -320,7 +320,7 @@ not applied, uncovered files that hold no EP), failures with their problem messa
 ## Rules
 
 - Never regenerate a whole repo here; for a first build use the generate-* skills or `/breeze:onboard-project`.
-- Never write through `/functional-graph/v2/upsert` or the MCP create/update tools: they match by name (a renamed
-  node becomes a twin) and cannot delete or move in one transaction.
+- Never write through the per-node MCP create/update tools (or any name-matching upsert path): they match by name (a renamed
+  node becomes a twin) and cannot delete or move in one transaction. sync-nodes carries ids, so it updates/deletes/moves in place.
 - Keep ids: an update that recreates a node loses its citations, design links and history.
 - Deletions need evidence in the diff (the route / handler / page is gone at `head`).

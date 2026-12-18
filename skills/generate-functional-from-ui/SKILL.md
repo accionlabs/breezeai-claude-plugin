@@ -394,7 +394,7 @@ Then load `references/spa-flow-structuring-agent.prompt.md` and substitute the `
 | `{{project_uuid}}` | `projectUuid` from `.breeze.json` |
 | `{{project_name}}` | project name cached in Bootstrap step 4 |
 | `{{platform}}` | `PLATFORM` resolved in Phase -1 — the UI application's platform name, set on every Outcome. Never `"default"`. |
-| `{{llm_platform}}` | `"AWSBEDROCK"` (passed to upsert URL) |
+| `{{llm_platform}}` | `"AWSBEDROCK"` |
 | `{{output_path}}` | the pre-computed `OUTPUT_PATH` above |
 | `{{api_base}}` | `apiBase` from Bootstrap step 2 |
 | `{{api_key}}` | `apiKey` from `.breeze.json` (NEVER echo, NEVER log) |
