@@ -121,7 +121,20 @@ Choose 1 or 2:
 ```
 
 Default: 1 (merge). Never drop an entry whose `id` is a real node ID
-without asking.
+without asking. A kept entry keeps its `id`, `name` and `pageType`; its
+`routes` and `sourceFile` are refreshed from the current router. Match a
+kept entry to the current router by `sourceFile` **and** an overlapping
+route first; by `sourceFile` alone only when exactly one kept entry uses
+that file; then by any of its `routes`; then by `name` — so a screen whose
+file moved or whose path changed keeps its entry instead of getting a
+duplicate. When a shared file is left with exactly one unmatched kept entry
+and exactly one unmatched router path (a renamed route: `/users` →
+`/people` on `EntityList`), pair those two; with more than one left on
+either side, list them and ask the user which goes with which — never add
+the path as a new entry while an old one on that file still holds a stale
+route. Several entries can render one generic file (`/users` and
+`/orders` both → `EntityList`): each keeps only the router paths mapped to
+it, never the union of that file's routes.
 
 ---
 
@@ -137,7 +150,11 @@ handle:
   `paths` / bundler `resolve.alias` to the real file.
 
 For every route, record: `path`, the page file, the guard (protected or
-public, roles), and the parent layout. **Skip** redirects, wildcard / 404
+public, roles), and the parent layout. `path` is absolute: join a nested /
+child route's path to its parents' paths (Angular `children` /
+`loadChildren`, React Router nested `<Route>`, Vue `children`), e.g.
+`ontology` → `:id` → `design` is `/ontology/:id/design`. Keep dynamic
+segments as the router writes them. **Skip** redirects, wildcard / 404
 routes and layout-only routes (they render only an outlet).
 
 ### 1b. Overlays (dialogs, drawers, sheets, side panels)
@@ -250,6 +267,7 @@ its `overlays` list:
   writes the real node ID here (blocking gate 5). Merge mode keeps
   existing IDs.
 - `stepIds` starts empty; `generate-design-from-ui` appends to it.
+- `routes` (absolute) are written onto the design Page node as its `routes`.
 - `usedByScenarios` is filled in scoped mode only.
 
 Write the file once, after all pages are classified.

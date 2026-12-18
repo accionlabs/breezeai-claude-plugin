@@ -10,6 +10,45 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 
 ## [Unreleased]
 
+## [3.27.0] — 2026-12-18
+
+### Added
+- Design Page nodes carry `routes`: the page's URL path pattern(s) as the router writes them, absolute (`/orders/:id`).
+  `design-from-ui-structuring-agent` copies a registry page's `routes` exactly and finds them in the router for new
+  pages (reported in `newPages`); never invented, left out when unknown. In update mode it sends `routes` only when it
+  knows the full list and it differs (an update replaces the list).
+- `update-graph`: a changed / added / removed route path is a mechanical `update` of the Page's `routes`, the Page
+  found by its old route; a Page's last route removed is sent as `"routes": null` in an ops file (the backend ignores
+  `[]`). `graph_index.py impact --grep` also searches Pages (routes, description, name, any stored form; a term that
+  is not a valid regex matches literally, the others stay regexes); `verify` checks list fields of an update too:
+  compared as the backend cleans them (order, duplicates, blanks, `routes` caps of 20 entries / 300 chars), a list
+  missing after the write or a `routes` sent as `null` still present is reported.
+
+### Changed
+- `generate-page-registry`: routes are absolute (child routes joined to their parents' paths) and are written onto
+  the design Page; a merge refreshes a kept entry's `routes` and `sourceFile` from the router, keeping id, name, type.
+  Kept entries match by `sourceFile` plus an overlapping route (file alone only when one entry uses it); entries that
+  render one generic file each keep only their own routes.
+- `analyze-design` matches Pages by each entry of `routes` (exact string) instead of `routePath`; new pages from Jira /
+  Figma get `routes` only when the source states them.
+- `php_design.py` writes absolute routes (`/index.php?module=X&action=Y`) to the Page payload and the page registry.
+- `design-ontology.md`, `blocking-gates.md` and `validate-design-graph` document the optional `routes` field.
+
+### Fixed
+- `generate-page-registry`: a route renamed in the router on a file that several kept entries share is paired with the
+  one entry left unmatched on that file (when exactly one entry and one path are left); otherwise it is listed and
+  asked about, never added as a duplicate.
+- `update-graph` `verify` fails with `routeClearsIgnored` for a Page "cleared" in a way that clears nothing: `[]` in an
+  ops file, or `"routes": null` / `[]` on a design-payload Page (the payload drops null, the backend ignores `[]`). A
+  clear goes in an ops file as `"routes": null`.
+- `graph_index.py impact --grep`: Scenario, Step, Action and Api text also matches a term as written when its regex
+  does not (`/index.php?module=Leads`, where `?` is a quantifier); Pages already did.
+- Page finding uses `routes`: `search` answers "which page is at /X" and "what is the URL of page Y" from
+  `Get_Design_Nodes_By_Label(label="Page", filters={"routes": …})` instead of description text; `impact-analysis`
+  anchors Pages by URL (prompt paths, router hits) and shows a Page's routes in the Endpoint / Page column;
+  `generate-spec`'s playbook looks Pages up by route; the design structuring agent in update mode matches an existing
+  Page by overlapping `routes` before its name, so a renamed screen keeps its node.
+
 ## [3.26.0] — 2026-12-17
 
 ### Added

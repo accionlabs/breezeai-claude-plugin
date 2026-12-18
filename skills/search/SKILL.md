@@ -134,6 +134,12 @@ All tools below are read-only. Pass `projectUuid` (or `project_uuid` / `uuid`, p
   "<action id>"}}` on Component (array-aware). Not every project links steps to pages — after two or three empty
   lookups, fall back to `Design_Graph_Search`.
   Fetch specific nodes by id with `filters={"id": {"$in": ["<id>", ...]}}`.
+- **A Page by URL.** A Page carries `routes`: its URL path pattern(s) as the router writes them (`/orders/:id`). "Which
+  page is at /settings" → `Get_Design_Nodes_By_Label(label="Page", filters={"routes": "/settings"})` (exact pattern;
+  a concrete URL like `/orders/123` is stored as `/orders/:id`, so try the pattern, then `{"routes": {"$contains":
+  "/orders"}}`). "What is the URL of the Orders page" → read `routes` from the Page found by name. Answer from
+  `routes`, never from description text; when the Page has no `routes`, say the route is not recorded (older
+  projects may state it only in the description: quote it as such).
 
 ### Architecture + DB-schema graph
 - `Architecture_Graph_Search` — semantic search across architecture-layer nodes (UserExperience, ApiGateway, ObservabilityMonitoring, Agents, Services, EventQueue, DataLake, Infrastructure), `EventTopic` (the topics / queues under an EventQueue broker) and the **embedded** schema labels only: `DDLTable`, `DDLView`, `DDLProcedure` (and ES labels). **`DDLColumn`, `DDLConstraint`, `DDLIndex` and `DDLSequence` are not embedded** — asking for them returns an error ("exists but is not embedded, so it cannot be searched"); list them with `Get_DataLake_Schema_Nodes` instead. Search hits carry no `ddlText`. Filter via `include_labels=[...]` and tune `threshold` (default ~0.4). **Embedding-filtered — silently drops nodes whose name/description doesn't match the query.** For *enumeration* questions ("list every service", "every table in DataLake X"), fall back to the by-label tools below — those don't filter.
@@ -241,6 +247,7 @@ Stop at the first match:
 | Pure code lookup — "where is X implemented", "find function/class/file Y", "show me the route handler for Z" | `Code_Graph_Search` → then `Get_Code_Nodes_By_Label(label="File", filters={path + codeOntologyId \| id}, children=true)` on top hits. If the query names or implies a single repo, list repos via `Call_List_Repositories_` first and scope the search via `code_ontology_id=` (the repo's integer `_id`). |
 | Repo inventory — "which codebases", "list the repos", "what languages does this project use", "what's the repo for X" | `Call_List_Repositories_` |
 | Pure UI — "what page shows X", "which component", "what does the settings screen look like" | `Design_Graph_Search` → optionally `Get_Design_Nodes_By_Label(filters={"id": {"$in": [...]}})` for detail |
+| Page ↔ URL — "which page is at /X", "what's the URL / route of page Y", "where does this link go" | `Get_Design_Nodes_By_Label(label="Page", filters={"routes": "/X"})`, or the Page by name and its `routes` (see Design graph above) |
 | Personas / roles only — "who manages X", "what roles exist" | `Get_all_personas` → drill down (see Phase 3) |
 | Targeted deployment question — "which service handles X", "what queue carries Y", "what data store holds Z" | `Architecture_Graph_Search` with matching `include_labels` (see routing table above) |
 | Enumerate one architecture layer — "list every service / queue / data store / topic" | `Get_Architecture_Nodes_By_Label` |

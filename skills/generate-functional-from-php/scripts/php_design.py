@@ -77,6 +77,7 @@ class Pages:
                                        "personas": set(), "fields": 0, "reviews": 0})
         if file and file not in p["files"]:
             p["files"].append(file)
+        route = route and "/" + route.lstrip("/")   # absolute, as Page.routes holds them: /index.php?module=X&action=Y
         if route and route not in p["routes"]:
             p["routes"].append(route)
         return p
@@ -260,10 +261,12 @@ def build(a):
                           "supportingComponents": ["Link", "Button"], "citations": cite(foot)}]
                 top = {"name": tpl, "platform": plat, "type": "TEMPLATE", "layoutType": layout, "description": f"Layout of {pt.lower()} screens: navigation, content sections, footer.",
                        "supportingComponents": ["Main Navigation Bar", "Page Footer"], "citations": cite(nav)}
-                route = f" ({p['routes'][0]})" if p["routes"] else ""
+                route = f" ({p['routes'][0].lstrip('/')})" if p["routes"] else ""
                 out_pages.append({"name": p["name"], "platform": plat, "pageType": pt, "requiresAuth": p["personas"] != {"Public Visitor"},
                                   "allowedRoles": sorted(p["personas"]), "description": f"{p['name']} screen{route}.", "stepIds": slot["steps"],
                                   "citations": cite(*p["files"][:3]), "components": [top, *shell, *comps, *[atom(x, plat) for x in atoms]]})
+                if p["routes"]:
+                    out_pages[-1]["routes"] = p["routes"]
                 stats[p["name"]] += 1
             fname = s["scenario"]
             if fname.lower() in flows:

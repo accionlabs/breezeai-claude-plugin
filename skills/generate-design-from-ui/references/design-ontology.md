@@ -121,6 +121,7 @@ When a parent is deleted, shared children are NOT cascade-deleted:
 | `platform` | string | No | Inherited from parent Flow. Part of uniqueness key. Backend normalises to trimmed lowercase |
 | `description` | string | No | Description |
 | `pageType` | string | No | `LIST`, `DETAIL`, `FORM`, `DASHBOARD` |
+| `routes` | string[] | No | URL path pattern(s) as in the router, absolute, e.g. `/orders/:id`. An update replaces the whole list |
 | `requiresAuth` | boolean | No | Requires authentication |
 | `allowedRoles` | string[] | No | Roles allowed to access |
 | `flowIds` | string[] | Yes | Parent Flow IDs (multi-parent) |
