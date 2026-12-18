@@ -209,15 +209,14 @@ Every file the adapter `Read` (tracked in `audit.filesRead[]`) must appear — b
 
 ## 8. Write protocol
 
-- **Write EXCLUSIVELY via the upsert endpoint**, one POST per entry point. **Never** batch multiple EPs into one upsert; never use the per-node MCP write tools (`Call_Create_Functional_Node_`, `Update_Functional_Node`) for generation — they are 10–50× slower and require parent-UUID lookups. (The MCP per-node tools remain valid for *targeted edits* by the update/merge skills, not for bulk generation.)
-- **Endpoint:** `POST {apiBase}/functional-graph/v2/upsert?embedding=true&llmPlatform=AWSBEDROCK`. v2 is the scalable path (MERGE on composite keys = Neo4j idempotency authority, async SQS-queued embeddings); v1 generates embeddings in-process and is slow. Use v2 for **both** halves. Pass `embedding=true` explicitly (v2 queues embeddings unless `embedding=false`).
-- **Body is a WRAPPER, not the bare payload:**
+- **Write EXCLUSIVELY via sync-nodes** — the shared `skills/shared/sync/sync_nodes.py` — one write per entry point. **Never** batch multiple EPs into one write; never use the per-node MCP write tools (`Call_Create_Functional_Node_`, `Update_Functional_Node`) for generation — they are 10–50× slower and require parent-UUID lookups. (The MCP per-node tools remain valid for *targeted edits* by the update/merge skills, not for bulk generation.)
+- **Endpoint:** `sync_nodes.py` turns the payload into sync-nodes operations and POSTs them to `{apiBase}/graph-sync/{projectUuid}/sync-nodes` in **one transaction** (`.../sync-nodes/dry-run` validates without writing). Every create carries `ifExists:"reuse"` — a node with the same name under the same parent is reused and only its empty fields filled (MERGE by name = Neo4j idempotency authority, never clobbered). Embeddings are SQS-queued, and a payload-derived `batchId` makes a resend after a timeout replay the first result instead of writing twice. You still author the **upsert-schema payload below**; the script restructures it into ops.
+- **The payload file** is the bare payload, or a `payload` wrapper — both are accepted (`project` comes from the `--project <uuid>` flag, not the body):
   ```json
-  { "payload": { "personas": [ … ] }, "project": { "uuid": "<projectUuid>", "name": "<projectName>" }, "skipStepAndAction": false }
+  { "payload": { "personas": [ … ] } }
   ```
-  A bare payload → 500; a bad key → 401.
-- **Auth:** `api-key: <key>` header (lowercase). The key comes from `.breeze.json` and is never committed.
-- **One persona per payload** (schema `minItems/maxItems 1`). Each level is matched by **name** at upsert time — idempotent; re-running is safe and overwrites by name.
+- **Auth:** the api key — env `BREEZE_API_KEY`, else `apiKey` in `.breeze.json`. The script sends it; it is never committed.
+- **One persona per payload** (schema `minItems/maxItems 1`). Each level is matched by **name** — idempotent; re-running is safe (an existing node is reused by name and only its empty fields filled).
 
 ---
 

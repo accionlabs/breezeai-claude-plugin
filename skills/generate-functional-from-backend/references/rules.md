@@ -219,7 +219,7 @@ in this EP's citation list. If skipped intentionally, justify in
 ### Write protocol
 
 **The backend pass writes to the functional graph EXCLUSIVELY via
-the curl upsert endpoint** — one POST per EP. Never batch multiple
+sync-nodes** (the shared `sync_nodes.py`) — one write per EP. Never batch multiple
 EPs.
 
 **Forbidden write paths:**
@@ -316,7 +316,7 @@ No file-based handoff.
 | Writing a handoff file for UI pass | Skill drift | No handoff needed |
 | Skipping `apis[]` for GraphQL resolvers | GraphQL flows missing | Use `type:"GraphQL"` |
 | Side-effect-verb action with no identifiers | Actions uninspectable | Rule A refuses to POST |
-| Using MCP write tools | 10-50x slower | Writes EXCLUSIVELY via curl upsert |
+| Using MCP write tools | 10-50x slower | Writes EXCLUSIVELY via sync-nodes |
 | Naming outcomes after routes/resolvers | "Handle ProjectsController" | Business capabilities |
 | Null description on System actions | Actions are opaque | System descriptions REQUIRED |
 | Missing graphql-dotnet `Field<>()` calls | Zero GraphQL EPs discovered for C# repo | Scan `ObjectGraphType` constructors + partial classes/extensions under `GraphQL/Queries/` and `GraphQL/Mutations/` |

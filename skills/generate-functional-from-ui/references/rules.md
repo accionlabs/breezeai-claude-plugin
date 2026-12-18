@@ -181,8 +181,8 @@ If either rule fails -> refuse to POST. Fix and re-validate.
 
 ### Write protocol
 
-**The UI pass writes to the functional graph EXCLUSIVELY via the
-curl upsert endpoint** — one POST per EP. Never batch multiple EPs.
+**The UI pass writes to the functional graph EXCLUSIVELY via
+sync-nodes** (the shared `sync_nodes.py`) — one write per EP. Never batch multiple EPs.
 
 **Forbidden write paths:**
 - `Update_Functional_Node` MCP tool
