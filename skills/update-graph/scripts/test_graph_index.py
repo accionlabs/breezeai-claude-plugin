@@ -67,9 +67,35 @@ def test_null_on_non_list_field_is_not_checked(tmp_path, capsys):
 
 # ── verify: an empty list is ignored by the backend ──────────────────────────────────────────────
 
-def test_empty_list_is_not_checked(tmp_path, capsys):
+def test_empty_list_is_reported_as_an_ignored_clear(tmp_path, capsys):
+    # [] keeps the stored routes, so a Page meant to lose them still has them: the clear must be sent as null
     r = run_verify(tmp_path, capsys, ["/orders"], {"routes": ["/orders"]}, {"routes": []})
-    assert r["ok"], r
+    assert not r["ok"] and not_applied(r) == []
+    assert r["routeClearsIgnored"] == [{"label": "Page", "id": PAGE, "routes": []}]
+
+
+def test_junk_list_is_not_taken_as_a_clear(tmp_path, capsys):
+    r = run_verify(tmp_path, capsys, ["/orders"], {"routes": ["/orders"]}, {"routes": ["  ", 5]})
+    assert r["ok"] and r["routeClearsIgnored"] == [], r
+
+
+@pytest.mark.parametrize("routes", [None, []])
+def test_design_payload_page_clearing_routes_is_reported(tmp_path, capsys, routes):
+    before = write_index(str(tmp_path / "before"), [{"id": PAGE, "name": "Orders", "routes": ["/orders"]}])
+    after = write_index(str(tmp_path / "after"), [{"id": PAGE, "name": "Orders", "routes": ["/orders"]}])
+    p = tmp_path / "design.json"
+    page = {"name": "Orders", "pageType": "LIST", "routes": routes}
+    p.write_text(json.dumps({"userJourneys": [{"name": "J", "flows": [{"name": "F", "pages": [page]}]}]}))
+    with pytest.raises(SystemExit) as e:
+        gi.verify(types.SimpleNamespace(before=before, after=after, payload=[f"design:{p}"]))
+    report = json.loads(capsys.readouterr().out)
+    assert e.value.code == 1 and not report["ok"]
+    assert report["routeClearsIgnored"] == [{"label": "Page", "name": "Orders", "routes": routes}]
+
+
+def test_design_payload_page_with_routes_is_not_reported():
+    body = {"userJourneys": [{"flows": [{"pages": [{"name": "A", "routes": ["/a"]}, {"name": "B"}]}]}]}
+    assert gi.design_route_clears(body) == []
 
 
 def test_empty_list_after_a_real_list_keeps_the_earlier_value(tmp_path, capsys):
@@ -179,3 +205,15 @@ def test_grep_bad_regex_escapes_only_that_term(tmp_path, capsys, repo):
     hits = run_impact(tmp_path, capsys, repo, pages, ["/users/(", r"/orders/\d+"])
     # the good term still works as a regex (it would not match literally)
     assert hits == {"Page:p1": ["text:/users/("], "Page:p2": ["text:/orders/42"]}
+
+
+def test_grep_matches_api_text_literally_when_the_term_holds_regex_characters(tmp_path, capsys, repo):
+    idx = write_index(str(tmp_path / "index"), [],
+                      Scenario=[{"id": "sc1", "scenario": "Leads"}],
+                      Step=[{"id": "st1", "step": "Open", "scenarioId": "sc1"}],
+                      Action=[{"id": "a1", "action": "Load", "stepId": "st1"}],
+                      Api=[{"id": "api1", "url": "/index.php?module=Leads", "actionId": "a1"}])
+    gi.impact(types.SimpleNamespace(index=idx, repo=repo, range="HEAD~1..HEAD", cite_prefix="repo",
+                                    grep=["/index.php?module=Leads"], shared_threshold=15))
+    out = json.loads(capsys.readouterr().out)
+    assert [(s["scenarioId"], s["files"]) for s in out["scenarios"]] == [("sc1", ["text:/index.php?module=Leads"])]

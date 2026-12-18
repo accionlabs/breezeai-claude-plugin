@@ -277,12 +277,20 @@ def clean_list(k, v):
     return out[:ROUTE_MAX_COUNT]
 
 
+def design_route_clears(body):
+    """Pages in a design payload that try to clear their routes with null or []. Neither clears: the payload drops a
+    null and the backend ignores an empty list, so the stale route stays. A clear goes in an ops file as null."""
+    return [{"label": "Page", "name": pg.get("name"), "routes": pg["routes"]}
+            for uj in body.get("userJourneys") or [] for fl in uj.get("flows") or [] for pg in fl.get("pages") or []
+            if "routes" in pg and pg["routes"] in (None, [])]
+
+
 def verify(a):
     before = json.load(open(os.path.join(a.before, "nodes.json")))
     after = json.load(open(os.path.join(a.after, "nodes.json")))
     was = {n["id"] for lst in before.values() for n in lst}
     now = {n["id"]: n for lst in after.values() for n in lst}
-    ops = []
+    ops, route_clears = [], []
     for spec in a.payload:
         kind, _, path = spec.partition(":")
         src = json.load(open(path))
@@ -292,9 +300,11 @@ def verify(a):
         elif kind == "design":
             body = src.get("data", src.get("payload", src))
             ops += sn.design_ops(body) + sn.tail_ops(body)
+            route_clears += design_route_clears(body)
         else:
             ops += sn.ready_ops(src)
-    report = {"payloadOps": len(ops), "deletesStillPresent": [], "updatesNotApplied": [], "unlinkedNew": []}
+    report = {"payloadOps": len(ops), "deletesStillPresent": [], "updatesNotApplied": [], "unlinkedNew": [],
+              "routeClearsIgnored": route_clears}
     last = {}   # (label, id, field) -> value: payloads in write order, so a later update of a field wins
     for op in ops:
         if op["op"] == "delete" and op["ref"] in now:
@@ -303,9 +313,11 @@ def verify(a):
             for k, v in (op.get("set") or {}).items():
                 key = (op["label"], op["ref"], k)
                 if isinstance(v, list) or (k == "routes" and isinstance(v, str)):
-                    v = clean_list(k, v)
+                    sent, v = v, clean_list(k, v)
                     if v:                 # the backend ignores an empty list: the stored value is kept
                         last[key] = v
+                    elif k == "routes" and sent == []:   # meant as a clear, but [] clears nothing: send null
+                        report["routeClearsIgnored"].append({"label": op["label"], "id": op["ref"], "routes": []})
                 elif isinstance(v, str) or (v is None and k in LIST_FIELDS):
                     last[key] = v         # null clears a list field
     for (label, ref, k), v in last.items():
@@ -336,7 +348,8 @@ def verify(a):
             if n["id"] not in was and sc in designed and n["id"] not in linked_actions:
                 report["unlinkedNew"].append({"label": "Action", "id": n["id"], "name": n.get("action")})
     report["newNodes"] = sum(1 for i in now if i not in was)
-    report["ok"] = not (report["deletesStillPresent"] or report["updatesNotApplied"] or report["unlinkedNew"])
+    report["ok"] = not (report["deletesStillPresent"] or report["updatesNotApplied"] or report["unlinkedNew"]
+                        or report["routeClearsIgnored"])
     print(json.dumps(report, indent=1, ensure_ascii=False))
     sys.exit(0 if report["ok"] else 1)
 
@@ -397,22 +410,25 @@ def impact(a):
             pat = re.compile("|".join(terms))
         except re.error:   # terms valid alone but not together (e.g. a global flag mid-pattern)
             pat = re.compile("|".join(map(re.escape, a.grep)))
+        def grep_hit(text):
+            # Urls and routes hold regex characters ("/index.php?module=X", "/:id(\d+)"): a term also matches literally.
+            m = pat.search(text)
+            return m.group(0) if m else next((g for g in a.grep if g in text), None)
+
         for label in ("Scenario", "Step", "Action", "Api"):
             for n in nodes.get(label, []):
                 text = " ".join(str(n.get(k) or "") for k in ("scenario", "step", "action", "description", "url",
                                                                  "request", "response"))
-                m = pat.search(text)
-                if m:
+                hit = grep_hit(text)
+                if hit:
                     sid = scenario_of(by_id, label, n)
                     if sid:
-                        scenarios[sid].add(f"text:{m.group(0)}")
+                        scenarios[sid].add(f"text:{hit}")
                         grep_hits[sid].add(f"{label}:{n['id']}")
         # Pages have no scenario: a hit (a route the diff changed) goes to otherNodes.
         for n in nodes.get("Page", []):
             text = " ".join([text_of(n.get("routes")), str(n.get("description") or ""), str(n.get("name") or "")])
-            # Routes hold regex characters ("/index.php?module=X", "/:id(\d+)"): a term also matches literally.
-            m = pat.search(text)
-            hit = m.group(0) if m else next((g for g in a.grep if g in text), None)
+            hit = grep_hit(text)
             if hit:
                 other[f"Page:{n['id']}"].add(f"text:{hit}")
     sc_out = []

@@ -295,9 +295,11 @@ RESULT=$(python3 <pluginRoot>/skills/shared/sync/sync_nodes.py ops        <unit>
   ```
 
   It reports deleted nodes still present, updated fields that differ from the last value sent (a list as the
-  backend stores it; a `routes` sent as `null` still present), and new steps /
-  actions of designed scenarios that no Flow / Page / Component links. Fix what it lists (re-send the unit, or an
-  `update` op with the missing `links`) before moving `ontologyCommitId`. For a handful of scenarios,
+  backend stores it; a `routes` sent as `null` still present), a Page whose routes were "cleared" in a way that clears
+  nothing (`routeClearsIgnored`: `[]` in an ops file, or `null` / `[]` on a Page in a design payload), and new steps /
+  actions of designed scenarios that no Flow / Page / Component links. Fix what it lists (re-send the unit, an
+  `update` op with the missing `links`, or the clear as `"routes": null` in an ops file) before moving
+  `ontologyCommitId`. For a handful of scenarios,
   `Get_all_steps_actions_for_a_scenario_id` is enough.
 - A 502 / 503 / 504 from the load balancer ("failure to get a peer from the ring-balancer") is transient:
   `sync_nodes.py` retries it; a script of your own should retry it too (the batchId makes a resend safe).

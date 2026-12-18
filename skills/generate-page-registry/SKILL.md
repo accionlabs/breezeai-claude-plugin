@@ -127,7 +127,12 @@ kept entry to the current router by `sourceFile` **and** an overlapping
 route first; by `sourceFile` alone only when exactly one kept entry uses
 that file; then by any of its `routes`; then by `name` — so a screen whose
 file moved or whose path changed keeps its entry instead of getting a
-duplicate. Several entries can render one generic file (`/users` and
+duplicate. When a shared file is left with exactly one unmatched kept entry
+and exactly one unmatched router path (a renamed route: `/users` →
+`/people` on `EntityList`), pair those two; with more than one left on
+either side, list them and ask the user which goes with which — never add
+the path as a new entry while an old one on that file still holds a stale
+route. Several entries can render one generic file (`/users` and
 `/orders` both → `EntityList`): each keeps only the router paths mapped to
 it, never the union of that file's routes.
 

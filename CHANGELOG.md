@@ -34,6 +34,16 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
 - `php_design.py` writes absolute routes (`/index.php?module=X&action=Y`) to the Page payload and the page registry.
 - `design-ontology.md`, `blocking-gates.md` and `validate-design-graph` document the optional `routes` field.
 
+### Fixed
+- `generate-page-registry`: a route renamed in the router on a file that several kept entries share is paired with the
+  one entry left unmatched on that file (when exactly one entry and one path are left); otherwise it is listed and
+  asked about, never added as a duplicate.
+- `update-graph` `verify` fails with `routeClearsIgnored` for a Page "cleared" in a way that clears nothing: `[]` in an
+  ops file, or `"routes": null` / `[]` on a design-payload Page (the payload drops null, the backend ignores `[]`). A
+  clear goes in an ops file as `"routes": null`.
+- `graph_index.py impact --grep`: Scenario, Step, Action and Api text also matches a term as written when its regex
+  does not (`/index.php?module=Leads`, where `?` is a quantifier); Pages already did.
+
 ## [3.26.0] — 2026-12-17
 
 ### Added
