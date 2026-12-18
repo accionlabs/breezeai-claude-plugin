@@ -67,7 +67,7 @@ REPO:
 PROJECT_UUID:          <uuid>                        # used by Code_Graph_Search AND upsert body
 PROJECT_NAME:          <project display name>        # used by upsert body
 PLATFORM:              <platform scope>              # platform name (e.g. "customer portal"), resolved by the skill — set on EVERY Outcome node
-LLM_PLATFORM:          AWSBEDROCK                    # passed through to upsert URL
+LLM_PLATFORM:          AWSBEDROCK
 OUTPUT_PATH:           <absolute path>               # WHERE you must write your output — see Phase 7
 API_BASE:              <https URL of Breeze backend> # e.g. https://isometric-backend.accionbreeze.com — used by Phase 8
 API_KEY:               <opaque Breeze API key>       # used in `api-key:` header; NEVER log, NEVER echo

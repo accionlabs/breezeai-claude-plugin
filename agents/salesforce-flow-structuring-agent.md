@@ -81,8 +81,8 @@ GRAPH_TOOLS:          the MCP tool prefix to use for graph reads (e.g. mcp__plug
 WRITE:                yes | no   (no = stop after Phase 7)
 ```
 
-Read `SHARED_FUNCTIONAL_PATH/core.md`, `human-overlay.md` and `system-overlay.md` FIRST. (Where
-`core.md §8` names the v2 upsert endpoint, this agent writes through sync-nodes instead — Phase 8.) They are the
+Read `SHARED_FUNCTIONAL_PATH/core.md`, `human-overlay.md` and `system-overlay.md` FIRST. (This agent writes
+through sync-nodes — Phase 8.) They are the
 rules for node model, action language, forbidden UI words, atomicity, rule-a and citations. This file
 only adds the Salesforce adapter.
 
