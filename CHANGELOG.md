@@ -43,6 +43,11 @@ Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.js
   clear goes in an ops file as `"routes": null`.
 - `graph_index.py impact --grep`: Scenario, Step, Action and Api text also matches a term as written when its regex
   does not (`/index.php?module=Leads`, where `?` is a quantifier); Pages already did.
+- Page finding uses `routes`: `search` answers "which page is at /X" and "what is the URL of page Y" from
+  `Get_Design_Nodes_By_Label(label="Page", filters={"routes": …})` instead of description text; `impact-analysis`
+  anchors Pages by URL (prompt paths, router hits) and shows a Page's routes in the Endpoint / Page column;
+  `generate-spec`'s playbook looks Pages up by route; the design structuring agent in update mode matches an existing
+  Page by overlapping `routes` before its name, so a renamed screen keeps its node.
 
 ## [3.26.0] — 2026-12-17
 

@@ -107,7 +107,9 @@ Read these from `REFERENCES_PATH` at the specified phases:
 
 When `MODE: update`, build each scenario's design payload as usual from the code at the new commit, then edit it
 against `EXISTING_DESIGN`: a journey / flow / page / component that still describes the same thing keeps its `id`
-(only changed fields set; unchanged ones `"_context": true`), new ones have no `id`, and ones whose UI was removed
+(only changed fields set; unchanged ones `"_context": true`). Match a page by its `routes` first: an existing Page
+whose `routes` overlap the screen's router paths is the same page even when its name or file changed (it keeps its
+`id`; send `name` / `routes` only if they changed); then by name. New ones have no `id`, and ones whose UI was removed
 go to a root `"deletes"` list (`{"label", "id", "reason"}`); a component that moved to another page keeps its `id`
 and gets a `move` op (`links` = new page, `unlink` = old page) in root `"extraOps"`. Components shared with other pages are never deleted
 here — only moved off this scenario's page. A Page's `routes` is replaced whole by an update: set it only when you

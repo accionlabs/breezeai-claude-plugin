@@ -77,6 +77,11 @@ Then run these four calls simultaneously using queries derived from the user's p
    and only for a new route — a new dialog, drawer, side panel, tab or wizard step is a new component on its page.
    Many projects link only some steps to pages: if the first two or three lookups return 0 rows, stop looking up by id
    and use the `Design_Graph_Search` hits and page names instead — do not repeat the lookup for every step.
+   **By URL:** a Page carries `routes` (its URL path patterns, `/orders/:id`). When the prompt names a URL or path, or a
+   code hit is a router entry / page component for a path, find its Page with
+   `Get_Design_Nodes_By_Label(label="Page", filters={"routes": "<pattern>"})` (exact pattern; `{"$contains": …}` for a
+   prefix). It is the surest page anchor, and the bridge from the code and architecture side (a frontend route, an
+   ApiGateway path of the same feature) to the design graph. A new page is proposed only for a route no Page holds.
 
 3. **Code Graph Search** (`Code_Graph_Search`)
    Search for related code files, classes, methods, and modules. If the prompt strongly implies one or two repos from the inventory above (e.g., a frontend-only change → the `frontendweb_*` repo, a search-feature change → `backend_*_search_*`), issue parallel `code_ontology_id=`-scoped searches per repo (the repo's integer `_id` from `Call_List_Repositories_`) instead of one broad call. Otherwise do one broad call.
@@ -312,7 +317,7 @@ Code Context:
   Column meanings:
   - **Repo** — which repo to clone/edit (`backend_nodejs_global_tnlm`, `frontendweb_react_tnlm`, etc.).
   - **File** — path with line number (e.g. `src/.../search-result-project.dsl.ts:18`). No symbol name in this column.
-  - **Endpoint / Page** — the user-facing thing this file backs: a route (`POST /v1/search/project`), a page (`Dashboard search bar`), or a component slot. One concept per cell, not both.
+  - **Endpoint / Page** — the user-facing thing this file backs: a route (`POST /v1/search/project`), a page (`Dashboard search bar`, with its `routes` when the Page has them: `Dashboard (/dashboard)`), or a component slot. One concept per cell, not both.
   - **Current** — what the code does today (fields searched, behavior, fields rendered).
   - **Adds** — what the change introduces (new fields, new behavior, copy diff).
 

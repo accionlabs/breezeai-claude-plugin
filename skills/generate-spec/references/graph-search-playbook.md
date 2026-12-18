@@ -35,7 +35,7 @@ Before writing "not found" for any capability, run an exact (case-insensitive su
 | Layer | Exact listing |
 |---|---|
 | Functional | `Get_Functional_Nodes_By_Label` with `label` = `Scenario` / `Step` / `Action` and a `$containsi` filter on the name and on `description` (paged) |
-| Design | `Get_Design_Nodes_By_Label` with a name filter (`Page`, `Component`, `Flow`) |
+| Design | `Get_Design_Nodes_By_Label` with a name filter (`Page`, `Component`, `Flow`); a Page also by URL with `filters={"routes": "/orders/:id"}` (exact pattern, `$contains` for a prefix) |
 | Code | `Get_Code_Nodes_By_Label` on `Function` / `Class` names, `File` paths, and `Statement` text, **scoped by `codeOntologyId`** (statement text is not embedded, so semantic code search does not find logic, messages or comments; parsers from Aug 2026 also store comments as statements) |
 | Data | `Get_DataLake_Schema_Nodes` per touched DataLake (the `schemaTools` hint gives the call) |
 
